@@ -1,0 +1,20 @@
+"""App settings, read from environment variables or the root .env file."""
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[4]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://localhost:5432/postgres"  # set in .env (Supabase)
+    redis_url: str = "redis://localhost:6379/0"
+    data_dir: Path = ROOT_DIR / "data"
+    models_dir: Path = ROOT_DIR / "models"
+    jwt_secret: str = "change-me"
+
+
+settings = Settings()
