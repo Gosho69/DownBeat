@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# Expo/Metro needs a flat node_modules layout to find native modules reliably.
+nodeLinker: hoisted
