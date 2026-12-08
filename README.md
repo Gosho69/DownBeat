@@ -1,1 +1,80 @@
 # DownBeat
+
+DownBeat is an AI-assisted DJ mixing system. Give it two tracks and it analyses them
+(beats, bars, sections, key, loudness, stems), proposes five ways to mix from one into the
+other, renders a preview of each, and explains how to perform the transition on a
+Pioneer DDJ-FLX4. A small trained model (MixScorer) ranks the candidate transitions, with a
+rule-based scorer as the baseline and fallback.
+
+It has three parts that share one backend:
+
+- **Web studio** (Next.js): library, track analysis view, mix studio, set builder.
+- **Dig** (Expo, iPhone and Android): swipe through 30-second previews and collect tracks into crates.
+- **Backend** (FastAPI + RQ worker): analysis, mixing, rendering, the model and the API.
+
+## Prerequisites (macOS, Apple Silicon)
+
+Install with [Homebrew](https://brew.sh):
+
+```bash
+brew install uv pnpm node@22 ffmpeg redis
+brew services start redis    # job queue for the worker
+```
+
+`uv` installs Python 3.12 by itself. The database is a [Supabase](https://supabase.com)
+project (Postgres with the `vector` extension); put its connection details in `.env`. For the mobile app, install **Expo Go** on your phone.
+
+## Install
+
+```bash
+git clone https://github.com/Gosho69/downbeat.git
+cd downbeat
+make setup        # creates .env, installs Python and Node packages, installs git hooks
+make setup-ml     # optional until week 3: torch, essentia, demucs, MuQ, ... (several GB)
+```
+
+## Run
+
+```bash
+make dev          # starts the API (:8000), worker and web app (:3000)
+```
+
+- Web app: http://localhost:3000 (shows "API: ok" when everything is connected)
+- API docs: http://localhost:8000/docs
+
+Mobile app:
+
+```bash
+# put your Mac's LAN IP in .env as EXPO_PUBLIC_API_URL, then:
+make dev-mobile   # scan the QR code with Expo Go
+```
+
+## Test and lint
+
+```bash
+make test               # backend unit tests
+make test-integration   # needs the Supabase database and Redis
+make lint               # ruff, ESLint, TypeScript, Prettier
+```
+
+A git hook runs a secret scan (gitleaks) and ruff before every commit.
+
+## Repository layout
+
+```
+backend/        FastAPI app, RQ worker, analysis, mixing, rendering, MixScorer (Python 3.12, uv)
+apps/web/       Next.js web studio (forwards /api/* to FastAPI)
+apps/mobile/    Dig, the Expo app for iPhone and Android
+packages/shared TypeScript types shared by web and mobile
+ml/             Colab notebooks, data manifests, training configs and reports (no audio)
+tools/          Mixxx controller logger for recording training transitions
+```
+
+## What is not in this repo
+
+No audio, no model weights, no secrets. Audio and analysis caches live in `data/`, downloaded
+models in `models/` (both gitignored). Trained model files are attached to GitHub Releases.
+
+## Licence
+
+Code: MIT (see `LICENSE`). Third-party models and music keep their own licences.
