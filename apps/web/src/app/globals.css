@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+/* Design tokens. Keep in sync with apps/mobile/src/lib/theme.ts. */
+:root {
+  --background: #ffffff;
+  --surface: #f9fafb;
+  --line: #e5e7eb;
+  --text: #111827;
+  --muted: #4b5563;
+  --primary: #0369a1; /* sky: main actions, deck A */
+  --secondary: #7c3aed; /* violet: deck B */
+  --tertiary: #db2777; /* pink: highlights */
+  --on-color: #ffffff; /* text on primary, secondary and tertiary */
+  --danger: #b91c1c;
+  --success: #15803d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-tertiary: var(--tertiary);
+  --color-on-color: var(--on-color);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-display: var(--font-archivo);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+}
+
+/* Archivo is used in its expanded width for display text only. */
+.font-display {
+  font-stretch: 125%;
+}
