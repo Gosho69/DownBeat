@@ -1,0 +1,70 @@
+"""Beats and downbeats with Beat This! (Foscarin et al., ISMIR 2024), plus a tempo octave fix.
+
+Beat trackers sometimes lock on to half or double the real tempo. Each genre has a usual
+tempo range, so a result outside it is halved or doubled. The ranges are starting values
+that the week 3 ear check tunes.
+"""
+
+from dataclasses import dataclass
+from functools import cache
+
+import numpy as np
+
+TEMPO_RANGES = {  # BPM, lowest and highest we accept before halving or doubling
+    "edm": (110, 150),
+    "pop": (80, 140),
+    "hiphop": (70, 115),
+    "rnb": (60, 110),
+    "latin": (80, 130),
+}
+DEFAULT_RANGE = (75, 150)  # tracks with no genre (user uploads)
+
+
+@dataclass
+class Beats:
+    beats: np.ndarray  # beat times in seconds
+    downbeats: np.ndarray  # downbeat times in seconds (a subset of the beats)
+    octave_fix: str  # "none", "doubled" or "halved"
+
+
+def default_device() -> str:
+    import torch
+
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+@cache
+def _model(device: str):
+    from beat_this.inference import Audio2Beats
+
+    # dbn=False: the plain peak picking from the paper, no extra HMM post-processing.
+    return Audio2Beats(checkpoint_path="final0", device=device, dbn=False)
+
+
+def track_beats(mono: np.ndarray, sr: int, genre_group: str | None = None, device: str = "cpu"):
+    beats, downbeats = _model(device)(mono, sr)
+    bpm_range = TEMPO_RANGES.get(genre_group or "", DEFAULT_RANGE)
+    return fix_octave(np.asarray(beats, float), np.asarray(downbeats, float), bpm_range)
+
+
+def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, int]) -> Beats:
+    if len(beats) < 2:
+        return Beats(beats, downbeats, "none")
+    low, high = bpm_range
+    bpm = 60 / np.median(np.diff(beats))
+
+    if bpm < low and bpm * 2 <= high:
+        # Half time: add a beat between every two beats, and a downbeat between every two
+        # downbeats (the tracker's "bar" was really two bars).
+        beats = np.sort(np.concatenate([beats, (beats[:-1] + beats[1:]) / 2]))
+        if len(downbeats) >= 2:
+            downbeats = np.sort(np.concatenate([downbeats, (downbeats[:-1] + downbeats[1:]) / 2]))
+        return Beats(beats, downbeats, "doubled")
+
+    if bpm > high and bpm / 2 >= low:
+        # Double time: keep every other beat, starting from the one the first downbeat is on,
+        # and every other downbeat.
+        start = int(np.argmin(np.abs(beats - downbeats[0]))) % 2 if len(downbeats) else 0
+        return Beats(beats[start::2], downbeats[::2], "halved")
+
+    return Beats(beats, downbeats, "none")

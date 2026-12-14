@@ -30,7 +30,7 @@ project (Postgres with the `vector` extension); put its connection details in `.
 git clone https://github.com/Gosho69/downbeat.git
 cd downbeat
 make setup        # creates .env, installs Python and Node packages, installs git hooks
-make setup-ml     # optional until week 3: torch, essentia, demucs, MuQ, ... (several GB)
+make setup-ml     # audio/ML packages: torch, essentia, demucs, MuQ, ... (several GB)
 ```
 
 ## Run
