@@ -1,0 +1,114 @@
+"""Shared helpers for the data scripts: paths, HTTP with retries, CSV writing."""
+
+import csv
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "data"  # gitignored: all audio and caches live here
+MANIFESTS = ROOT / "ml" / "data" / "manifests"  # small CSVs that go in git
+REPORTS = ROOT / "ml" / "reports"
+
+USER_AGENT = "DownBeat-dataset-scripts/0.1 (student research project)"
+MIN_FREE_GB = float(os.environ.get("MIN_FREE_GB", 4))  # stop downloading before the disk fills up
+
+
+def client() -> httpx.Client:
+    return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True)
+
+
+def get_json(http: httpx.Client, url: str, params: dict | None = None, tries: int = 4) -> dict:
+    """GET a JSON document, retrying on network errors and 5xx with backoff."""
+    for attempt in range(tries):
+        try:
+            r = http.get(url, params=params)
+            if r.status_code < 500:
+                r.raise_for_status()
+                return r.json()
+        except httpx.TransportError:
+            if attempt == tries - 1:
+                raise
+        time.sleep(2**attempt)
+    r.raise_for_status()
+    return r.json()
+
+
+def download(http: httpx.Client, url: str, dest: Path, tries: int = 8) -> bool:
+    """Stream a file to disk. Skips files that already exist. Returns True if downloaded.
+
+    Network errors (timeouts, dropped connections) are retried with backoff, and a
+    partial .part file is resumed with an HTTP Range request when the server allows it.
+    An HTTP error (e.g. 404) or a nearly full disk skips the file instead of stopping the run.
+    """
+    if dest.exists() and dest.stat().st_size > 0:
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    free_gb = shutil.disk_usage(dest.parent).free / 1e9
+    if free_gb < MIN_FREE_GB:
+        print(f"    skipped (only {free_gb:.1f} GB free): {dest.name}")
+        return False
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    for attempt in range(tries):
+        have = tmp.stat().st_size if tmp.exists() else 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        try:
+            with http.stream("GET", url, headers=headers) as r:
+                if r.status_code == 416:  # .part already holds the whole file
+                    break
+                r.raise_for_status()
+                mode = "ab" if have and r.status_code == 206 else "wb"
+                with tmp.open(mode) as f:
+                    for chunk in r.iter_bytes(1 << 16):
+                        f.write(chunk)
+            break
+        except httpx.HTTPStatusError as e:
+            print(f"    skipped (HTTP {e.response.status_code}): {url}")
+            return False
+        except httpx.TransportError as e:
+            if attempt == tries - 1:
+                raise
+            wait = min(2 ** (attempt + 1), 60)
+            print(f"    {type(e).__name__}, retry {attempt + 1}/{tries - 1} in {wait}s")
+            time.sleep(wait)
+    tmp.rename(dest)
+    return True
+
+
+def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields = fields or (list(rows[0].keys()) if rows else [])
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def read_csv(path: Path) -> list[dict]:
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def safe_name(text: str, max_len: int = 80) -> str:
+    """Turn any title into a file-system-safe name."""
+    text = re.sub(r"[^\w\-. ]+", "", text, flags=re.UNICODE).strip().replace(" ", "_")
+    return text[:max_len] or "untitled"
+
+
+def parse_range(spec: str) -> list[int]:
+    """'1-3,7' -> [1, 2, 3, 7]."""
+    out: list[int] = []
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.extend(range(int(a), int(b) + 1))
+        else:
+            out.append(int(part))
+    return out

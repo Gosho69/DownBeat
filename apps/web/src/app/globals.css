@@ -2,38 +2,82 @@
 
 /* Design tokens. Keep in sync with apps/mobile/src/lib/theme.ts. */
 :root {
-  --background: #ffffff;
-  --surface: #f9fafb;
-  --line: #e5e7eb;
-  --text: #111827;
-  --muted: #4b5563;
-  --primary: #0369a1; /* sky: main actions, deck A */
-  --secondary: #7c3aed; /* violet: deck B */
-  --tertiary: #db2777; /* pink: highlights */
-  --on-color: #ffffff; /* text on primary, secondary and tertiary */
-  --danger: #b91c1c;
-  --success: #15803d;
+  --main: #85ced1; /* Aqua Splash: waveform mids, logo on dark */
+  --main-strong: #85ced1; /* buttons: aqua with dark text */
+  --main-strong-hover: #9bd8db;
+  --main-strong-pressed: #6fb9bc;
+  --main-deep: #489497; /* waveform lows */
+  --accent: #eabf25; /* playhead, blend edges, AI marks */
+  --accent-fill: #eec743; /* AI tag fill, dark text on it */
+  --accent-text: #eabf25;
+  --light: #c3e1e3;
+  --tint: #1f3a3c; /* selected rows */
+  --sidebar: #0b1718;
+  --raised: #1e2a2b; /* secondary buttons, menus */
+  --paper: #162324; /* cards */
+  --paper-2: #132021;
+  --canvas: #0f1c1d; /* page background */
+  --card-edge: #243233;
+  --control-edge: #4c5a5b; /* buttons; inputs use #6b7778 */
+  --control-shade: #2a3637; /* darker bottom edge on controls */
+  --rule: #2a3637; /* dividers inside cards */
+  --text: #e7eced;
+  --muted: #a3aeaf;
+  --console: #051515; /* audio surfaces */
+  --console-2: #0d2122;
+  --console-rule: #203839;
+  --console-muted: #97a9a9;
+  --on-strong: #00282a;
+  --danger: #fa887d;
+  --success: #5acf90;
+  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.45);
+  --elev-raised: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-surface: var(--surface);
-  --color-line: var(--line);
+  --color-main: var(--main);
+  --color-main-strong: var(--main-strong);
+  --color-main-strong-hover: var(--main-strong-hover);
+  --color-main-strong-pressed: var(--main-strong-pressed);
+  --color-main-deep: var(--main-deep);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-text: var(--accent-text);
+  --color-light: var(--light);
+  --color-tint: var(--tint);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-sidebar: var(--sidebar);
+  --color-raised: var(--raised);
+  --color-canvas: var(--canvas);
+  --color-card-edge: var(--card-edge);
+  --color-control-edge: var(--control-edge);
+  --color-control-shade: var(--control-shade);
+  --color-rule: var(--rule);
   --color-text: var(--text);
   --color-muted: var(--muted);
-  --color-primary: var(--primary);
-  --color-secondary: var(--secondary);
-  --color-tertiary: var(--tertiary);
-  --color-on-color: var(--on-color);
+  --color-console: var(--console);
+  --color-console-2: var(--console-2);
+  --color-console-rule: var(--console-rule);
+  --color-console-muted: var(--console-muted);
+  --color-on-strong: var(--on-strong);
   --color-danger: var(--danger);
   --color-success: var(--success);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --shadow-card: var(--elev-card);
+  --shadow-raised: var(--elev-raised);
   --font-display: var(--font-archivo);
   --font-sans: var(--font-plex-sans);
   --font-mono: var(--font-plex-mono);
 }
 
 body {
-  background: var(--background);
+  background: var(--canvas);
   color: var(--text);
   font-family: var(--font-plex-sans), system-ui, sans-serif;
 }

@@ -1,7 +1,8 @@
 # DownBeat developer commands. Run `make help` for the list.
 .DEFAULT_GOAL := help
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile \
-        test test-integration lint format models
+        test test-integration lint format models \
+        data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -52,6 +53,30 @@ lint: ## Lint and type-check everything
 format: ## Auto-format Python and TypeScript
 	cd backend && uv run ruff format . && uv run ruff check --fix .
 	pnpm format
+
+# Training data. Audio goes to data/ (gitignored), manifests to ml/data/manifests/.
+PILOT ?= 1-10
+
+data-jamendo: ## Download CC tracks from Jamendo, 80 per genre group (needs JAMENDO_CLIENT_ID)
+	cd backend && uv run python ../ml/scripts/jamendo_download.py --per-group 80
+
+data-splits: ## Assign Jamendo tracks to train/val/test by artist (70/15/15)
+	cd backend && uv run python ../ml/scripts/make_splits.py
+
+mixotic-survey: ## Survey the Mixotic mixes and download the pilot mixes (PILOT=1-10)
+	cd backend && uv run python ../ml/scripts/mixotic_survey.py --download $(PILOT)
+
+mixotic-sources: ## Find and download the pilot mixes' source tracks on archive.org
+	cd backend && uv run python ../ml/scripts/mixotic_find_sources.py --mixes $(PILOT) --download
+
+pilot-align: ## Align the pilot mixes to their tracks and cut transitions
+	cd backend && uv run python ../ml/scripts/align_mix.py --mixes $(PILOT)
+
+pilot-clips: ## Export listening clips and the listening sheet
+	cd backend && uv run python ../ml/scripts/pilot_report.py --clips
+
+pilot-report: ## Write the go/no-go report (after filling the listening sheet)
+	cd backend && uv run python ../ml/scripts/pilot_report.py
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."

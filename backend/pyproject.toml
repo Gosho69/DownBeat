@@ -39,6 +39,7 @@ ml = [
     "all-in-one-infer",
     "muq",
     "python-stretch",
+    "librosa",
 ]
 
 [build-system]

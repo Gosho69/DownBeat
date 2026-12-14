@@ -39,6 +39,10 @@ dist/
 next-env.d.ts
 expo-env.d.ts
 
+# README.md is the only Markdown file in git; generated reports stay local
+*.md
+!/README.md
+
 # Notebooks: keep outputs (results are evidence), drop checkpoints
 .ipynb_checkpoints/
 
