@@ -151,3 +151,17 @@ def test_rnb_range(tracked, expected):
     beats = click_times(bpm=tracked)
     fixed = fix_octave(beats, beats[::4], TEMPO_RANGES["rnb"])
     assert tempo(fixed.beats) == pytest.approx(expected)
+
+
+def test_halving_keeps_the_bars_after_a_missed_downbeat():
+    beats = click_times(bpm=180)
+    fixed = fix_octave(beats, np.delete(beats[::4], 1), (70, 115))
+    assert np.array_equal(fixed.downbeats, beats[::8])
+
+
+def test_doubling_puts_every_downbeat_on_a_beat():
+    gaps = 60 / 64 + np.random.default_rng(1).uniform(-0.04, 0.04, 199)  # a loose drummer
+    beats = np.concatenate([[0.5], 0.5 + np.cumsum(gaps)])
+    fixed = fix_octave(beats, beats[::4], (110, 150))
+    assert fixed.octave_fix == "doubled"
+    assert np.isin(fixed.downbeats, fixed.beats).all()

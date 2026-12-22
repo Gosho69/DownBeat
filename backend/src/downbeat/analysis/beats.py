@@ -63,7 +63,10 @@ def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, i
         # downbeats (the tracker's "bar" was really two bars).
         beats = np.sort(np.concatenate([beats, (beats[:-1] + beats[1:]) / 2]))
         if len(downbeats) >= 2:
-            downbeats = np.sort(np.concatenate([downbeats, (downbeats[:-1] + downbeats[1:]) / 2]))
+            # The new downbeat goes on the beat nearest the middle, which is the 5th beat.
+            middles = (downbeats[:-1] + downbeats[1:]) / 2
+            middles = beats[np.abs(beats - middles[:, None]).argmin(axis=1)]
+            downbeats = np.sort(np.concatenate([downbeats, middles]))
         return Beats(beats, downbeats, "doubled")
 
     if bpm > high and bpm / 2 >= low:
@@ -72,6 +75,8 @@ def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, i
         starts = downbeats if len(downbeats) else beats[:1]
         last_start = starts[np.searchsorted(starts, beats, side="right").clip(1) - 1]
         keep = np.round((beats - last_start) / step) % 2 == 0
-        return Beats(beats[keep], downbeats[::2], "halved")
+        # Keep every other bar, counted by position, so a missed downbeat can't shift the bars.
+        bar = np.concatenate([[0], np.cumsum(np.round(np.diff(downbeats) / (4 * step)))])
+        return Beats(beats[keep], downbeats[bar % 2 == 0], "halved")
 
     return Beats(beats, downbeats, "none")
