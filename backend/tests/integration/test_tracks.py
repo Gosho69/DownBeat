@@ -1,0 +1,168 @@
+import pytest
+
+from downbeat.analysis import AudioError
+from downbeat.api import tracks
+from downbeat.db.models import Track
+from downbeat.worker import jobs
+from downbeat.worker.queue import enqueue_analysis
+
+pytestmark = pytest.mark.integration
+
+
+def upload(client, filename="Night Drive.mp3", body=b"some audio", **params):
+    return client.post("/tracks", params={"filename": filename, **params}, content=body)
+
+
+def stored_files(data_dir):
+    return list((data_dir / "uploads").glob("*"))
+
+
+def add_library_track(sessions, **values) -> int:
+    with sessions() as session:
+        track = Track(title="Library song", source="jamendo", audio_path="audio/1.mp3", **values)
+        session.add(track)
+        session.commit()
+        return track.id
+
+
+def test_upload_is_stored_and_analysed(api, analysed, data_dir, run_jobs):
+    client = api("ana")
+    response = upload(client, artist="Ana")
+    assert response.status_code == 202
+    track_id = response.json()["id"]
+    assert client.get(f"/tracks/{track_id}").json()["status"] == "queued"
+    run_jobs()
+
+    track = client.get(f"/tracks/{track_id}").json()
+    assert (track["title"], track["artist"], track["status"]) == ("Night Drive", "Ana", "ready")
+    assert (track["bpm"], track["key_camelot"], track["lufs"]) == (124.0, "8A", -9.5)
+    assert "audio_path" not in track
+
+    [stored] = stored_files(data_dir)
+    assert stored.read_bytes() == b"some audio"
+    assert "Night" not in stored.name
+    assert analysed == [stored]
+
+    analysis = client.get(f"/tracks/{track_id}/analysis").json()
+    assert analysis["bars"] == [0.1]
+    assert "file" not in analysis
+    part = client.get(f"/tracks/{track_id}/audio", headers={"Range": "bytes=0-3"})
+    assert (part.status_code, part.content) == (206, b"some")
+
+
+def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
+    monkeypatch.setattr(tracks, "MAX_BYTES", 1000)
+    client = api("ana")
+    assert upload(client, "virus.exe").status_code == 400
+    assert upload(client, "../../etc/passwd").status_code == 400
+    assert upload(client, "empty.mp3", b"").status_code == 400
+    assert upload(client, "big.mp3", b"x" * 1001).status_code == 413
+    assert stored_files(data_dir) == []
+    assert client.get("/tracks").json() == []
+
+
+def test_file_that_is_not_audio_fails_with_a_reason(api, run_jobs, monkeypatch):
+    def refuse(path):
+        raise AudioError(f"not an audio file: {path.name}")
+
+    monkeypatch.setattr(jobs, "analyse", refuse)
+    client = api("ana")
+    track_id = upload(client).json()["id"]
+    run_jobs()
+    track = client.get(f"/tracks/{track_id}").json()
+    assert track["status"] == "failed"
+    assert track["error"] == "not an audio file: Night Drive"
+    assert client.get(f"/tracks/{track_id}/analysis").status_code == 409
+
+
+def test_unexpected_error_marks_the_track_failed(api, run_jobs, monkeypatch):
+    def crash(path):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(jobs, "analyse", crash)
+    client = api("ana")
+    track_id = upload(client).json()["id"]
+    run_jobs()
+    track = client.get(f"/tracks/{track_id}").json()
+    assert (track["status"], track["error"]) == ("failed", "The analysis failed.")
+
+
+def test_upload_without_redis_leaves_nothing_behind(api, data_dir, redis_down):
+    client = api("ana")
+    assert upload(client).status_code == 503
+    assert stored_files(data_dir) == []
+    assert client.get("/tracks").json() == []
+
+
+def test_guests_can_only_log_in(api, data_dir):
+    guest = api()
+    assert upload(guest).status_code == 401
+    assert not (data_dir / "uploads").exists()
+    for url in ["/tracks", "/tracks/1", "/tracks/1/analysis", "/tracks/1/audio", "/admin/jobs"]:
+        assert guest.get(url).status_code == 401
+    assert guest.post("/admin/tracks/1/reanalyse").status_code == 401
+
+
+def test_users_cannot_reach_each_others_tracks(api):
+    track_id = upload(api("ana")).json()["id"]
+    bob = api("bob")
+    for url in [f"/tracks/{track_id}", f"/tracks/{track_id}/analysis", f"/tracks/{track_id}/audio"]:
+        assert bob.get(url).status_code == 404
+    assert bob.get("/tracks").json() == []
+    assert bob.get("/tracks/99999999999").status_code == 422  # too large for an id
+
+
+def test_everyone_sees_the_library(api, sessions):
+    track_id = add_library_track(sessions)
+    assert api("ana").get(f"/tracks/{track_id}").json()["owner_id"] is None
+    ids = [t["id"] for t in api("bob").get("/tracks").json()]
+    assert track_id in ids
+
+
+def test_search_and_pages(api):
+    client = api("ana")
+    for name in ["One.mp3", "Two.mp3", "100%.mp3"]:
+        upload(client, name, artist="Search Test")
+
+    def titles(**params):
+        return [t["title"] for t in client.get("/tracks", params=params).json()]
+
+    assert titles(q="search test") == ["100%", "Two", "One"]  # newest first
+    assert titles(q="search test", limit=1, offset=1) == ["Two"]
+    assert titles(q="%") == ["100%"]  # % is a normal character here
+    assert client.get("/tracks", params={"limit": 1000}).status_code == 422
+
+
+def test_admin_endpoints_need_an_admin(api, analysed, run_jobs):
+    ana = api("ana")
+    track_id = upload(ana).json()["id"]
+    run_jobs()
+    assert ana.get("/admin/jobs").status_code == 403
+    assert ana.post(f"/admin/tracks/{track_id}/reanalyse").status_code == 403
+
+    admin = api("boss", role="admin")
+    assert admin.get(f"/tracks/{track_id}").status_code == 200
+    assert admin.post(f"/admin/tracks/{track_id}/reanalyse").status_code == 202
+    run_jobs()
+    assert len(analysed) == 2
+
+
+def test_admin_sees_failed_tracks(api, sessions):
+    track_id = add_library_track(sessions, status="failed", error="no beats")
+    jobs_list = api("boss", role="admin").get("/admin/jobs").json()
+    assert track_id in [t["id"] for t in jobs_list]
+
+
+def test_a_job_that_runs_twice_does_the_work_once(api, analysed, run_jobs):
+    track_id = upload(api("ana")).json()["id"]
+    enqueue_analysis(track_id)
+    run_jobs()
+    assert len(analysed) == 1
+
+
+def test_a_restarted_worker_fails_the_interrupted_track(sessions):
+    track_id = add_library_track(sessions, status="analysing")
+    jobs.fail_interrupted()
+    with sessions() as session:
+        track = session.get(Track, track_id)
+        assert (track.status, track.error) == ("failed", "The analysis was interrupted.")

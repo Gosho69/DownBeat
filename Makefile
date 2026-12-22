@@ -1,6 +1,6 @@
 # DownBeat developer commands. Run `make help` for the list.
 .DEFAULT_GOAL := help
-.PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile \
+.PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile migrate \
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-check analyse-report sections-check sections-report
@@ -19,7 +19,7 @@ setup: check-tools ## Install everything except the heavy ML packages
 	cd backend && uv sync --inexact
 	pnpm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
-	@echo "Done. Fill in .env (Supabase), start Redis, then run: make dev"
+	@echo "Done. Fill in .env (Supabase, JWT_SECRET), start Redis, then run: make migrate and make dev"
 
 setup-ml: ## Install the audio/ML packages (torch, essentia, demucs, ...)
 	cd backend && uv sync --group ml
@@ -41,6 +41,9 @@ dev-web: ## Run the Next.js web app on :3000
 
 dev-mobile: ## Start Expo (scan the QR code with Expo Go)
 	EXPO_PUBLIC_API_URL="$(call env_value,EXPO_PUBLIC_API_URL)" pnpm --filter @downbeat/mobile start
+
+migrate: ## Bring the database tables up to date
+	cd backend && uv run alembic upgrade head
 
 test: ## Run unit tests (backend)
 	cd backend && uv run pytest -m "not integration"

@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_URL}/:path*` }];
   },
+  // Next cuts forwarded request bodies off at 10 MB by default. Uploads can be 50 MB, and the
+  // limit here is a bit higher so that FastAPI is the one to refuse a file that is too large.
+  experimental: { proxyClientMaxBodySize: '60mb' },
   turbopack: {
     rules: {
       '*.css': {
