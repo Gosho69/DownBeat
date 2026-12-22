@@ -1,13 +1,17 @@
 """Command-line entry point (`uv run downbeat ...`). Commands are added as features land."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from downbeat import __version__
-from downbeat.analysis import AudioError, analyse, save
+from downbeat.analysis import ANALYSIS_VERSION, Analysis, AudioError, analyse, load, save
 from downbeat.analysis.beats import TEMPO_RANGES
 from downbeat.core.settings import settings
+from downbeat.mixing import MixError, build_variants
+from downbeat.mixing.techniques import TECHNIQUES
+from downbeat.render.files import write_variants
 
 
 def analyse_command(args: argparse.Namespace) -> None:
@@ -30,6 +34,39 @@ def analyse_command(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def saved_analysis(file: Path) -> Analysis | None:
+    """The analysis of this file from an earlier run, if there is one."""
+    for path in (settings.data_dir / "analysis").rglob(f"{file.stem}.json"):
+        data = json.loads(path.read_text())
+        same_file = Path(data["file"]).resolve() == file.resolve()
+        if same_file and data["analysis_version"] == ANALYSIS_VERSION:
+            return load(path)
+    return None
+
+
+def mix_command(args: argparse.Namespace) -> None:
+    out_dir = args.out or settings.data_dir / "mixes" / f"{args.a.stem}-{args.b.stem}"
+    try:
+        tracks = []
+        for file, genre in ((args.a, args.genre_a), (args.b, args.genre_b)):
+            track = saved_analysis(file)
+            if track is None:
+                print(f"Analysing {file.name} ...")
+                track = analyse(file, genre_group=genre, device=args.device)
+                save(track, settings.data_dir / "analysis" / f"{file.stem}.json")
+            elif genre:
+                track.genre_group = genre
+            print(track.summary())
+            tracks.append(track)
+        plans = build_variants(*tracks)
+        paths = write_variants(*tracks, plans, out_dir)
+    except (AudioError, MixError) as e:
+        sys.exit(f"Can't mix these tracks: {e}")
+    for plan, path in zip(plans, paths, strict=True):
+        print(f"{plan.score:.2f}  {TECHNIQUES[plan.technique].name:16} {path}")
+    print("The steps for the DDJ-FLX4 are in the .txt files next to them.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="downbeat")
     parser.add_argument("--version", action="version", version=__version__)
@@ -41,6 +78,15 @@ def main() -> None:
     p.add_argument("--device", help="cpu or mps (default: mps when available)")
     p.add_argument("--out", type=Path, help="folder for the JSON files (default: data/analysis)")
     p.set_defaults(run=analyse_command)
+
+    p = commands.add_parser("mix", help="five ways to mix from track A into track B")
+    p.add_argument("a", type=Path)
+    p.add_argument("b", type=Path)
+    p.add_argument("--genre-a", choices=list(TEMPO_RANGES))
+    p.add_argument("--genre-b", choices=list(TEMPO_RANGES))
+    p.add_argument("--device", help="cpu or mps (default: mps when available)")
+    p.add_argument("--out", type=Path, help="folder for the mixes (default: data/mixes/A-B)")
+    p.set_defaults(run=mix_command)
 
     args = parser.parse_args()
     if args.command is None:
