@@ -22,28 +22,34 @@ def client() -> httpx.Client:
     return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True)
 
 
+def http_error(r: httpx.Response) -> RuntimeError:
+    """An error without the query string, because that is where API keys are."""
+    return RuntimeError(f"HTTP {r.status_code} from {r.url.copy_with(query=None)}")
+
+
 def get_json(http: httpx.Client, url: str, params: dict | None = None, tries: int = 4) -> dict:
     """GET a JSON document, retrying on network errors and 5xx with backoff."""
     for attempt in range(tries):
         try:
             r = http.get(url, params=params)
-            if r.status_code < 500:
-                r.raise_for_status()
+            if r.is_success:
                 return r.json()
+            if r.status_code < 500:
+                raise http_error(r)
         except httpx.TransportError:
             if attempt == tries - 1:
                 raise
         time.sleep(2**attempt)
-    r.raise_for_status()
-    return r.json()
+    raise http_error(r)
 
 
-def download(http: httpx.Client, url: str, dest: Path, tries: int = 8) -> bool:
+def download(http: httpx.Client, url: str, dest: Path, tries: int = 8, max_mb: int = 500) -> bool:
     """Stream a file to disk. Skips files that already exist. Returns True if downloaded.
 
     Network errors (timeouts, dropped connections) are retried with backoff, and a
     partial .part file is resumed with an HTTP Range request when the server allows it.
-    An HTTP error (e.g. 404) or a nearly full disk skips the file instead of stopping the run.
+    An HTTP error (e.g. 404), a file over max_mb or a nearly full disk skips the file instead
+    of stopping the run.
     """
     if dest.exists() and dest.stat().st_size > 0:
         return False
@@ -65,6 +71,12 @@ def download(http: httpx.Client, url: str, dest: Path, tries: int = 8) -> bool:
                 with tmp.open(mode) as f:
                     for chunk in r.iter_bytes(1 << 16):
                         f.write(chunk)
+                        if f.tell() > max_mb * 1e6:
+                            break
+            if tmp.stat().st_size > max_mb * 1e6:
+                print(f"    skipped (larger than {max_mb} MB): {dest.name}")
+                tmp.unlink()
+                return False
             break
         except httpx.HTTPStatusError as e:
             print(f"    skipped (HTTP {e.response.status_code}): {url}")
