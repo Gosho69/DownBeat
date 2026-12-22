@@ -12,10 +12,17 @@ def test_wheel_has_all_24_keys_once():
 @pytest.mark.parametrize(
     ("text", "camelot"),
     [("8A", "8A"), ("12b", "12B"), ("A minor", "8A"), ("Am", "8A"), ("F#m", "11A"),
-     ("C#m", "12A"), ("Db major", "3B"), ("C", "8B"), ("G#", "4B")],
+     ("C#m", "12A"), ("Db major", "3B"), ("C", "8B"), ("G#", "4B"),
+     ("F♯m", "11A"), ("G♯m/A♭m", "1A"), ("A Minor", "8A"), ("Cb", "1B")],
 )  # fmt: skip
 def test_to_camelot(text, camelot):
     assert to_camelot(text) == camelot
+
+
+@pytest.mark.parametrize("text", ["", "H", "13A", "1m", "E#"])
+def test_to_camelot_rejects_unknown_keys(text):
+    with pytest.raises(ValueError, match="unknown key"):
+        to_camelot(text)
 
 
 @pytest.mark.parametrize(

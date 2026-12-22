@@ -19,7 +19,7 @@ CAMELOT = {
     "Eb major": "5B", "Bb major": "6B", "F major": "7B", "C major": "8B",
     "G major": "9B", "D major": "10B", "A major": "11B", "E major": "12B",
 }  # fmt: skip
-SAME_NOTE = {"C#": "Db", "D#": "Eb", "G#": "Ab", "A#": "Bb", "Gb": "F#"}
+SAME_NOTE = {"C#": "Db", "D#": "Eb", "G#": "Ab", "A#": "Bb", "Gb": "F#", "Cb": "B"}
 
 
 @dataclass
@@ -30,16 +30,18 @@ class Key:
 
 
 def to_camelot(text: str) -> str:
-    """Accepts "8A", "A minor", "Am", "F#m", "Db major" or "C" and returns Camelot."""
-    text = text.strip()
-    if re.fullmatch(r"(1[0-2]|[1-9])[ABab]", text):
-        return text.upper()
-    m = re.fullmatch(r"([A-Ga-g][#b]?)\s*(major|minor|maj|min|m)?", text)
+    """Accepts "8A", "A minor", "Am", "F♯m", "G#m/Abm", "Db major" or "C", returns Camelot."""
+    name = text.split("/")[0].strip().replace("♯", "#").replace("♭", "b")
+    if re.fullmatch(r"(1[0-2]|[1-9])[ABab]", name):
+        return name.upper()
+    m = re.fullmatch(r"([A-Ga-g][#b]?)\s*(m|(?i:major|minor|maj|min))?", name)
     if not m:
         raise ValueError(f"unknown key: {text!r}")
     note = m.group(1)[0].upper() + m.group(1)[1:]
     note = SAME_NOTE.get(note, note)
-    scale = "minor" if m.group(2) in ("minor", "min", "m") else "major"
+    scale = "minor" if (m.group(2) or "").lower() in ("minor", "min", "m") else "major"
+    if f"{note} {scale}" not in CAMELOT:
+        raise ValueError(f"unknown key: {text!r}")
     return CAMELOT[f"{note} {scale}"]
 
 
