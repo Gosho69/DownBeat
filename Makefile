@@ -16,7 +16,7 @@ check-tools: ## Check that uv, pnpm, ffmpeg and redis are installed
 
 setup: check-tools ## Install everything except the heavy ML packages
 	@test -f .env || cp .env.example .env
-	cd backend && uv sync
+	cd backend && uv sync --inexact
 	pnpm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 	@echo "Done. Fill in .env (Supabase), start Redis, then run: make dev"
@@ -46,13 +46,13 @@ test-integration: ## Run integration tests (needs Supabase and Redis)
 	cd backend && uv run pytest -m integration
 
 lint: ## Lint and type-check everything
-	cd backend && uv run ruff check . && uv run ruff format --check .
+	cd backend && uv run ruff check . ../ml/scripts && uv run ruff format --check . ../ml/scripts
 	pnpm lint
 	pnpm typecheck
 	pnpm format:check
 
 format: ## Auto-format Python and TypeScript
-	cd backend && uv run ruff format . && uv run ruff check --fix .
+	cd backend && uv run ruff format . ../ml/scripts && uv run ruff check --fix . ../ml/scripts
 	pnpm format
 
 # Training data. Audio goes to data/ (gitignored), manifests to ml/data/manifests/.
