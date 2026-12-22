@@ -11,8 +11,7 @@ pytestmark = pytest.mark.integration
 
 def test_postgres_has_pgvector():
     engine = create_engine(settings.database_url)
-    with engine.begin() as conn:
-        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    with engine.connect() as conn:
         version = conn.execute(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ).scalar()
