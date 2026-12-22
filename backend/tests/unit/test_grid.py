@@ -110,6 +110,15 @@ def test_no_downbeats_means_no_agreement():
     assert len(grid.bars) == 50
 
 
+def test_no_beat_or_bar_starts_after_the_track_ends():
+    beats = click_times(beats=197)  # the last beat is also the start of bar 50
+    duration = beats[-1] - 0.01  # the fitted line can land a few ms after the audio ends
+    grid = fit_grid(beats, beats[::4], duration)
+    assert grid.beats.max() < duration
+    assert grid.bars.max() < duration
+    assert len(grid.bars) == 49
+
+
 def test_too_few_beats_is_an_error():
     with pytest.raises(ValueError):
         fit_grid(click_times(beats=8), click_times(beats=2))
