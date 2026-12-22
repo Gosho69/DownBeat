@@ -3,7 +3,7 @@
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile \
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
-        analyse analyse-check analyse-report
+        analyse analyse-check analyse-report sections-check sections-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -82,7 +82,7 @@ pilot-clips: ## Export listening clips and the listening sheet
 pilot-report: ## Write the go/no-go report (after filling the listening sheet)
 	cd backend && uv run python ../ml/scripts/pilot_report.py
 
-# Track analysis (beats, grid, key, loudness). JSON goes to data/analysis/jamendo/.
+# Track analysis. JSON goes to data/analysis/jamendo/, previews to data/previews/jamendo/.
 N ?= 10
 
 analyse: ## Analyse N Jamendo train tracks, the same number per genre (N=10)
@@ -93,6 +93,12 @@ analyse-check: ## Write click-track clips and the check sheet for the analysed t
 
 analyse-report: ## Compare the analysis with the filled-in check sheet (ear + Mixxx)
 	cd backend && uv run python ../ml/scripts/analyse_check.py
+
+sections-check: ## Write songs with a beep at every section, and the sheet to fill in
+	cd backend && uv run python ../ml/scripts/sections_check.py --clips
+
+sections-report: ## Score the filled-in section sheet
+	cd backend && uv run python ../ml/scripts/sections_check.py
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."
