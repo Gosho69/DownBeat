@@ -9,6 +9,7 @@ pytest.importorskip("pyloudnorm")
 
 import downbeat.analysis as analysis  # noqa: E402
 from downbeat.analysis.beats import Beats  # noqa: E402
+from downbeat.cli import main  # noqa: E402
 
 SR = 44100
 BPM = 124.0
@@ -33,6 +34,7 @@ def drum_loop(path, seconds=40.0):
 
 
 def fake_beats(mono, sr, genre_group=None, device="cpu"):
+    assert genre_group == "edm"
     beats = np.arange(0, len(mono) / sr - 0.2, 60 / BPM)
     return Beats(beats=beats, downbeats=beats[::4], octave_fix="none")
 
@@ -46,11 +48,28 @@ def test_analyse_and_save_round_trip(tmp_path, monkeypatch):
     assert result.bpm == pytest.approx(BPM, abs=0.01)
     assert result.steady_tempo
     assert result.camelot == "8A"
-    assert result.lufs is not None
+    assert result.peak_db == pytest.approx(0, abs=1)
+    assert result.lufs == pytest.approx(-12, abs=3)
+    assert "bars uncertain" not in result.summary()
     assert result.bars[0] == pytest.approx(0.0, abs=0.001)
 
     analysis.save(result, tmp_path / "loop.json")
     assert analysis.load(tmp_path / "loop.json") == result
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_cli_skips_a_second_file_with_the_same_name(tmp_path, monkeypatch, capsys):
+    files = [tmp_path / "loop.wav", tmp_path / "loop.flac"]
+    for path in files:
+        drum_loop(path)
+    monkeypatch.setattr(analysis, "track_beats", fake_beats)
+    args = ["downbeat", "analyse", "--genre", "edm", "--out", str(tmp_path), *map(str, files)]
+    monkeypatch.setattr("sys.argv", args)
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 1
+    assert "already wrote loop.json" in capsys.readouterr().err
+    assert analysis.load(tmp_path / "loop.json").file == str(files[0])
 
 
 def test_beat_this_finds_the_tempo(tmp_path):
