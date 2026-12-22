@@ -8,6 +8,7 @@ pytest.importorskip("essentia")
 pytest.importorskip("pyloudnorm")
 
 import downbeat.analysis as analysis  # noqa: E402
+from downbeat.analysis.bars import has_vocals  # noqa: E402
 from downbeat.analysis.beats import Beats  # noqa: E402
 from downbeat.cli import main  # noqa: E402
 
@@ -39,10 +40,26 @@ def fake_beats(mono, sr, genre_group=None, device="cpu"):
     return Beats(beats=beats, downbeats=beats[::4], octave_fix="none")
 
 
-def test_analyse_and_save_round_trip(tmp_path, monkeypatch):
+def fake_stems(samples, sr, device="cpu"):
+    """Everything is drums, and nobody sings."""
+    silence = np.zeros_like(samples)
+    return {"drums": samples, "bass": silence, "other": silence, "vocals": silence}
+
+
+def fake_segments(stems, sr, device="cpu"):
+    return [(0.0, 15.3, "intro"), (15.3, 40.0, "chorus")]
+
+
+@pytest.fixture
+def no_models(monkeypatch):
+    monkeypatch.setattr(analysis, "track_beats", fake_beats)
+    monkeypatch.setattr(analysis, "separate", fake_stems)
+    monkeypatch.setattr("downbeat.analysis.sections.predict_segments", fake_segments)
+
+
+def test_analyse_and_save_round_trip(tmp_path, no_models):
     path = tmp_path / "loop.wav"
     drum_loop(path)
-    monkeypatch.setattr(analysis, "track_beats", fake_beats)
 
     result = analysis.analyse(path, genre_group="edm", device="cpu")
     assert result.bpm == pytest.approx(BPM, abs=0.01)
@@ -52,17 +69,21 @@ def test_analyse_and_save_round_trip(tmp_path, monkeypatch):
     assert result.lufs == pytest.approx(-12, abs=3)
     assert "bars uncertain" not in result.summary()
     assert result.bars[0] == pytest.approx(0.0, abs=0.001)
+    assert [s.label for s in result.sections] == ["intro", "chorus"]
+    assert result.sections[1].start_s == result.bars[8]  # 15.3 s moved to the bar at 15.48 s
+    assert len(result.bar_levels) == len(result.bars)
+    assert not has_vocals(result.bar_levels).any()
+    assert result.preview_start_s == result.bars[5]  # the last bar that leaves 30 s
 
     analysis.save(result, tmp_path / "loop.json")
     assert analysis.load(tmp_path / "loop.json") == result
     assert not list(tmp_path.glob("*.tmp"))
 
 
-def test_cli_skips_a_second_file_with_the_same_name(tmp_path, monkeypatch, capsys):
+def test_cli_skips_a_second_file_with_the_same_name(tmp_path, monkeypatch, capsys, no_models):
     files = [tmp_path / "loop.wav", tmp_path / "loop.flac"]
     for path in files:
         drum_loop(path)
-    monkeypatch.setattr(analysis, "track_beats", fake_beats)
     args = ["downbeat", "analyse", "--genre", "edm", "--out", str(tmp_path), *map(str, files)]
     monkeypatch.setattr("sys.argv", args)
     with pytest.raises(SystemExit) as stopped:

@@ -1,4 +1,4 @@
-"""Track analysis: decode, beats, grid, key and loudness (sections, stems and bars come next).
+"""Track analysis: decode, beats, grid, key, loudness, stems, sections and levels per bar.
 
     analysis = analyse("track.mp3", genre_group="edm")
     save(analysis, Path("data/analysis/track.json"))
@@ -14,12 +14,16 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from downbeat.analysis.audio import AudioError, decode
+from downbeat.analysis.bars import measure_bars
 from downbeat.analysis.beats import default_device, track_beats
 from downbeat.analysis.grid import fit_grid
 from downbeat.analysis.key import detect_key
 from downbeat.analysis.loudness import measure_loudness
+from downbeat.analysis.preview import preview_start
+from downbeat.analysis.sections import Section, find_sections
+from downbeat.analysis.stems import separate
 
-ANALYSIS_VERSION = 1
+ANALYSIS_VERSION = 2
 MIN_AGREEMENT = 0.7  # below this the bar starts are a guess (3/4 time, unclear downbeats)
 
 
@@ -43,6 +47,9 @@ class Analysis:
     downbeats: list[float]  # as tracked, before the grid
     bars: list[float]
     phrases: list[float]
+    sections: list[Section] = field(default_factory=list)
+    bar_levels: list[list[float]] = field(default_factory=list)  # per bar, see bars.COLUMNS
+    preview_start_s: float = 0.0
     timings_s: dict[str, float] = field(default_factory=dict)
     analysis_version: int = ANALYSIS_VERSION
 
@@ -52,7 +59,7 @@ class Analysis:
         loud = f"{self.lufs:.1f} LUFS" if self.lufs is not None else "silent"
         return (
             f"{Path(self.file).name}: {self.bpm:.2f} BPM{tempo}, {self.camelot} ({self.key}), "
-            f"{loud}, {len(self.bars)} bars{bars}"
+            f"{loud}, {len(self.bars)} bars{bars}, {len(self.sections)} sections"
         )
 
 
@@ -67,15 +74,21 @@ def analyse(
         timings[name] = round(time.perf_counter() - start, 2)
         return result
 
+    device = device or default_device()
     audio = timed("decode", decode, path)
     mono = audio.mono
-    found = timed("beats", track_beats, mono, audio.sr, genre_group, device or default_device())
+    found = timed("beats", track_beats, mono, audio.sr, genre_group, device)
     try:
         grid = timed("grid", fit_grid, found.beats, found.downbeats)
     except ValueError as e:
         raise AudioError(f"{Path(path).name}: {e}") from None
     key = timed("key", detect_key, mono, audio.sr)
     loudness = timed("loudness", measure_loudness, audio.samples, audio.sr)
+    stems = timed("stems", separate, audio.samples, audio.sr, device)
+    sections = timed("sections", find_sections, stems, audio.sr, grid.bars, audio.duration)
+    levels = timed("bars", measure_bars, audio.samples, stems, audio.sr, grid.bars, loudness.lufs)
+    for s in sections:
+        s.start_s, s.end_s = round(s.start_s, 3), round(s.end_s, 3)
 
     def ms(times) -> list[float]:
         return [round(float(t), 3) for t in times]
@@ -99,6 +112,9 @@ def analyse(
         downbeats=ms(found.downbeats),
         bars=ms(grid.bars),
         phrases=ms(grid.phrases),
+        sections=sections,
+        bar_levels=[[round(float(v), 1) for v in row] for row in levels],
+        preview_start_s=round(preview_start(sections, levels, grid.bars, audio.duration), 3),
         timings_s=timings,
     )
 
@@ -112,4 +128,6 @@ def save(analysis: Analysis, path: Path) -> None:
 
 
 def load(path: Path) -> Analysis:
-    return Analysis(**json.loads(path.read_text()))
+    data = json.loads(path.read_text())
+    data["sections"] = [Section(**s) for s in data.get("sections", [])]
+    return Analysis(**data)

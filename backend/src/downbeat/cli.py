@@ -35,7 +35,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command")
 
-    p = commands.add_parser("analyse", help="analyse tracks: beats, grid, key, loudness")
+    p = commands.add_parser("analyse", help="analyse tracks: beats, key, loudness, sections")
     p.add_argument("files", type=Path, nargs="+")
     p.add_argument("--genre", choices=list(TEMPO_RANGES))
     p.add_argument("--device", help="cpu or mps (default: mps when available)")
