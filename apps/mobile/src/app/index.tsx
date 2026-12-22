@@ -39,5 +39,5 @@ const styles = StyleSheet.create({
   mark: { width: 6, height: 24, borderRadius: radius.none, backgroundColor: colors.mainStrong },
   title: { color: colors.text, fontSize: 28, fontWeight: '800' },
   body: { color: colors.text, fontSize: 16 },
-  small: { color: colors.muted, fontSize: 12 },
+  small: { color: colors.muted, fontSize: 13 },
 });

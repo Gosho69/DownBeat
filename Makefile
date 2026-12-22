@@ -24,6 +24,9 @@ setup: check-tools ## Install everything except the heavy ML packages
 setup-ml: ## Install the audio/ML packages (torch, essentia, demucs, ...)
 	cd backend && uv sync --group ml
 
+# Next and Expo only read .env files in their own folders, so pass on the one value each needs.
+env_value = $$(sed -n 's/^$(1)=//p' .env | tail -1)
+
 dev: ## Run API, worker and web app together (Ctrl+C stops all)
 	$(MAKE) -j3 dev-api dev-worker dev-web
 
@@ -34,10 +37,10 @@ dev-worker: ## Run the RQ worker
 	cd backend && uv run python -m downbeat.worker.main
 
 dev-web: ## Run the Next.js web app on :3000
-	pnpm --filter @downbeat/web dev
+	API_URL="$(call env_value,API_URL)" pnpm --filter @downbeat/web dev
 
 dev-mobile: ## Start Expo (scan the QR code with Expo Go)
-	pnpm --filter @downbeat/mobile start
+	EXPO_PUBLIC_API_URL="$(call env_value,EXPO_PUBLIC_API_URL)" pnpm --filter @downbeat/mobile start
 
 test: ## Run unit tests (backend)
 	cd backend && uv run pytest -m "not integration"
