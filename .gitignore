@@ -12,13 +12,19 @@
 *.m4a
 *.ogg
 *.opus
-!backend/tests/fixtures/**
+*.aac
+*.webm
+!backend/tests/fixtures/*.mp3
+!backend/tests/fixtures/*.wav
+!backend/tests/fixtures/*.flac
 
 # Local data and downloaded models
 /data/
 /models/
 *.pt
 *.ckpt
+*.pth
+*.safetensors
 *.npy
 *.npz
 
