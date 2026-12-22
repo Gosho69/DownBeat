@@ -1,4 +1,4 @@
-"""Analyse Jamendo tracks (beats, grid, key, loudness) into data/analysis/jamendo/<id>.json.
+"""Analyse Jamendo tracks into data/analysis/jamendo/<id>.json and write their previews.
 
 Picks tracks from the train split, the same number from each genre group, with a fixed
 random seed so the same tracks come back every run. Tracks that already have a JSON file
@@ -17,9 +17,12 @@ from pathlib import Path
 
 from _common import DATA, MANIFESTS, ROOT, read_csv
 
-from downbeat.analysis import ANALYSIS_VERSION, AudioError, analyse, save
+from downbeat.analysis import ANALYSIS_VERSION, AudioError, analyse, load, save
+from downbeat.analysis.audio import decode
+from downbeat.analysis.preview import write_preview
 
 OUT = DATA / "analysis" / "jamendo"
+PREVIEWS = DATA / "previews" / "jamendo"
 
 
 def pick_tracks(count: int | None, split: str) -> list[dict]:
@@ -48,6 +51,11 @@ def is_current(path: Path) -> bool:
     return path.exists() and json.loads(path.read_text())["analysis_version"] == ANALYSIS_VERSION
 
 
+def make_preview(analysis, path: Path) -> None:
+    audio = decode(analysis.file)
+    write_preview(audio.samples, audio.sr, analysis.preview_start_s, analysis.lufs, path)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument(
@@ -67,7 +75,10 @@ def main() -> None:
     print(f"{len(tracks)} tracks")
     for i, t in enumerate(tracks, 1):
         out = OUT / f"{t['jamendo_id']}.json"
+        preview = PREVIEWS / f"{t['jamendo_id']}.mp3"
         if is_current(out):
+            if not preview.exists():  # stopped between the JSON and the preview
+                make_preview(load(out), preview)
             continue
         try:
             result = analyse(ROOT / t["file"], genre_group=t["genre_group"], device=args.device)
@@ -75,7 +86,11 @@ def main() -> None:
             print(f"[{i}/{len(tracks)}] skipped: {e}")
             continue
         save(result, out)
-        print(f"[{i}/{len(tracks)}] {t['genre_group']:7} {result.summary()}")
+        make_preview(result, preview)
+        print(
+            f"[{i}/{len(tracks)}] {t['genre_group']:7} {result.summary()}"
+            f" ({sum(result.timings_s.values()):.0f} s)"
+        )
 
 
 if __name__ == "__main__":

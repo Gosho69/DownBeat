@@ -68,7 +68,7 @@ def fit_line(beats: np.ndarray) -> tuple[float, float]:
     return float(step), float(offset)
 
 
-def fit_grid(beats: np.ndarray, downbeats: np.ndarray) -> Grid:
+def fit_grid(beats: np.ndarray, downbeats: np.ndarray, duration: float = np.inf) -> Grid:
     if len(beats) < MIN_BEATS:
         raise ValueError(f"only {len(beats)} beats found, need at least {MIN_BEATS}")
 
@@ -93,6 +93,10 @@ def fit_grid(beats: np.ndarray, downbeats: np.ndarray) -> Grid:
         # Share of tracked bars that really have 4 beats.
         bar_lengths = np.diff(np.searchsorted(beats, downbeats))
         agreement = np.mean(bar_lengths == BEATS_PER_BAR) if len(bar_lengths) else 0.0
+
+    # The fitted line can put the last beat a few ms after the audio ends. A bar there would
+    # be silent and could hold a section start, so it is dropped.
+    grid, bars = grid[grid < duration], bars[bars < duration]
 
     return Grid(
         bpm=60 / step,
