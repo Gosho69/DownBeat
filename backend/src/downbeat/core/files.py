@@ -1,0 +1,15 @@
+"""Where the files of a track are stored under data/."""
+
+from pathlib import Path
+
+from downbeat.core.settings import settings
+
+UPLOADS = "uploads"  # inside data/
+
+
+def data_path(relative: str) -> Path:
+    return settings.data_dir / relative
+
+
+def analysis_path(track_id: int) -> Path:
+    return settings.data_dir / "analysis" / "tracks" / f"{track_id}.json"

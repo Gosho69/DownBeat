@@ -1,0 +1,16 @@
+"""The job queue in Redis. The API adds jobs and the worker runs them."""
+
+from redis import Redis
+from rq import Queue
+
+from downbeat.core.settings import settings
+
+redis = Redis.from_url(settings.redis_url)
+queue = Queue("default", connection=redis)
+
+ANALYSE_TIMEOUT = "15m"
+
+
+def enqueue_analysis(track_id: int) -> None:
+    # The job is given by name, so the API doesn't have to load the analysis code.
+    queue.enqueue("downbeat.worker.jobs.analyse_track", track_id, job_timeout=ANALYSE_TIMEOUT)

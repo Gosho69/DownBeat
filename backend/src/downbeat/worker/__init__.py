@@ -1,1 +1,1 @@
-"""RQ jobs: analyse_track, render_mix."""
+"""RQ worker, its queue and its jobs."""
