@@ -82,7 +82,10 @@ def collect(http, client_id: str, per_group: int) -> list[dict]:
                 if not batch:
                     break
                 for t in batch:
-                    tid, aid = str(t["id"]), str(t["artist_id"])
+                    tid, aid = (
+                        str(int(t["id"])),
+                        str(t["artist_id"]),
+                    )  # int: the id becomes a file name
                     if tid in seen_ids or not usable(t) or per_artist.get(aid, 0) >= MAX_PER_ARTIST:
                         continue
                     seen_ids.add(tid)

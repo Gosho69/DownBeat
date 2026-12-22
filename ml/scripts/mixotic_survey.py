@@ -18,6 +18,7 @@ import argparse
 import json
 import re
 from collections import Counter
+from pathlib import Path
 
 from _common import DATA, MANIFESTS, ROOT, client, download, get_json, parse_range, write_csv
 
@@ -108,7 +109,7 @@ def survey(meta: dict) -> tuple[list[dict], list[dict]]:
                 "size_mb": round(int(f.get("size", 0) or 0) / 1e6, 1),
                 "licence": parse_licence(comment),
                 "n_tracks_listed": len(playlist),
-                "file": f["name"],
+                "file": Path(f["name"]).name,  # never a path, so it stays inside mixes/
             }
         )
         for e in playlist:
@@ -148,7 +149,7 @@ def main() -> None:
                 if m["number"] in wanted:
                     dest = DATA / "mixotic" / "mixes" / m["file"]
                     print(f"  mix {m['number']:03d} ({m['size_mb']} MB)")
-                    download(http, FILE_URL + m["file"], dest)
+                    download(http, FILE_URL + m["file"], dest, max_mb=2000)  # mixes reach 800 MB
             print(f"Mixes in {(DATA / 'mixotic' / 'mixes').relative_to(ROOT)}")
 
 

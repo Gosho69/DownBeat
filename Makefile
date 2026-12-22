@@ -2,7 +2,8 @@
 .DEFAULT_GOAL := help
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile \
         test test-integration lint format models \
-        data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report
+        data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
+        analyse analyse-check analyse-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -15,13 +16,16 @@ check-tools: ## Check that uv, pnpm, ffmpeg and redis are installed
 
 setup: check-tools ## Install everything except the heavy ML packages
 	@test -f .env || cp .env.example .env
-	cd backend && uv sync
+	cd backend && uv sync --inexact
 	pnpm install
 	cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 	@echo "Done. Fill in .env (Supabase), start Redis, then run: make dev"
 
 setup-ml: ## Install the audio/ML packages (torch, essentia, demucs, ...)
 	cd backend && uv sync --group ml
+
+# Next and Expo only read .env files in their own folders, so pass on the one value each needs.
+env_value = $$(sed -n 's/^$(1)=//p' .env | tail -1 | sed -e 's/^["'"'"']//' -e 's/["'"'"']$$//')
 
 dev: ## Run API, worker and web app together (Ctrl+C stops all)
 	$(MAKE) -j3 dev-api dev-worker dev-web
@@ -33,10 +37,10 @@ dev-worker: ## Run the RQ worker
 	cd backend && uv run python -m downbeat.worker.main
 
 dev-web: ## Run the Next.js web app on :3000
-	pnpm --filter @downbeat/web dev
+	API_URL="$(call env_value,API_URL)" pnpm --filter @downbeat/web dev
 
 dev-mobile: ## Start Expo (scan the QR code with Expo Go)
-	pnpm --filter @downbeat/mobile start
+	EXPO_PUBLIC_API_URL="$(call env_value,EXPO_PUBLIC_API_URL)" pnpm --filter @downbeat/mobile start
 
 test: ## Run unit tests (backend)
 	cd backend && uv run pytest -m "not integration"
@@ -45,13 +49,13 @@ test-integration: ## Run integration tests (needs Supabase and Redis)
 	cd backend && uv run pytest -m integration
 
 lint: ## Lint and type-check everything
-	cd backend && uv run ruff check . && uv run ruff format --check .
+	cd backend && uv run ruff check . ../ml/scripts && uv run ruff format --check . ../ml/scripts
 	pnpm lint
 	pnpm typecheck
 	pnpm format:check
 
 format: ## Auto-format Python and TypeScript
-	cd backend && uv run ruff format . && uv run ruff check --fix .
+	cd backend && uv run ruff format . ../ml/scripts && uv run ruff check --fix . ../ml/scripts
 	pnpm format
 
 # Training data. Audio goes to data/ (gitignored), manifests to ml/data/manifests/.
@@ -77,6 +81,18 @@ pilot-clips: ## Export listening clips and the listening sheet
 
 pilot-report: ## Write the go/no-go report (after filling the listening sheet)
 	cd backend && uv run python ../ml/scripts/pilot_report.py
+
+# Track analysis (beats, grid, key, loudness). JSON goes to data/analysis/jamendo/.
+N ?= 10
+
+analyse: ## Analyse N Jamendo train tracks, the same number per genre (N=10)
+	cd backend && uv run python ../ml/scripts/analyse_tracks.py --count $(N)
+
+analyse-check: ## Write click-track clips and the check sheet for the analysed tracks
+	cd backend && uv run python ../ml/scripts/analyse_check.py --clips
+
+analyse-report: ## Compare the analysis with the filled-in check sheet (ear + Mixxx)
+	cd backend && uv run python ../ml/scripts/analyse_check.py
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."

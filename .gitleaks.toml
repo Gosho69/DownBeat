@@ -1,6 +1,9 @@
-# Default gitleaks rules, plus ignore the placeholder values in .env.example.
+# Default gitleaks rules, plus database URLs with a password (the defaults miss those).
+# Placeholders like <password> in .env.example don't match.
 [extend]
 useDefault = true
 
-[allowlist]
-paths = ['''\.env\.example$''']
+[[rules]]
+id = "db-url-password"
+description = "Password in a database URL"
+regex = '''postgres(?:ql)?(?:\+\w+)?://[^:\s/<>]+:([^@\s<>]{6,})@'''
