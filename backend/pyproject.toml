@@ -59,6 +59,7 @@ environments = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["../ml/scripts"]  # the data scripts have tests too
 markers = [
     "integration: needs the Supabase database and a running Redis",
 ]

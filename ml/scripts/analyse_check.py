@@ -29,10 +29,10 @@ ANALYSED = DATA / "analysis" / "jamendo"
 CLIPS = DATA / "checks"
 SHEET = MANIFESTS / "analysis_check.csv"
 CLIP_S = 30.0
-FIELDS = [
-    "jamendo_id", "genre_group", "name", "bpm", "camelot", "steady_tempo", "clip",
-    "beats_ok", "downbeats_ok", "mixxx_bpm", "mixxx_key", "notes",
-]  # fmt: skip
+GRID = ["bpm", "first_bar_s", "steady_tempo", "downbeat_agreement"]  # what the clicks depend on
+EAR = ["beats_ok", "downbeats_ok"]
+MIXXX = ["mixxx_bpm", "mixxx_key", "notes"]
+FIELDS = ["jamendo_id", "genre_group", "name", *GRID, "camelot", "clip", *EAR, *MIXXX]
 
 
 def click(sr: int, freq: float, level: float) -> np.ndarray:
@@ -77,55 +77,75 @@ def make_clips() -> None:
             "genre_group": analysis.genre_group,
             "name": names.get(track_id, {}).get("name", ""),
             "bpm": f"{analysis.bpm:.2f}",
-            "camelot": analysis.camelot,
+            "first_bar_s": f"{analysis.bars[0]:.2f}",
             "steady_tempo": "y" if analysis.steady_tempo else "n",
+            "downbeat_agreement": f"{analysis.downbeat_agreement:.2f}",
+            "camelot": analysis.camelot,
             "clip": str(clip.relative_to(ROOT)),
         }
-        for f in ("beats_ok", "downbeats_ok", "mixxx_bpm", "mixxx_key", "notes"):
-            row[f] = old.get(track_id, {}).get(f, "")  # keep what was already filled in
+        # Keep what was already filled in. The ear answers only count for the same clicks.
+        before = old.pop(track_id, {})
+        same_grid = all(before.get(f) == row[f] for f in GRID)
+        for f in MIXXX + (EAR if same_grid else []):
+            row[f] = before.get(f, "")
         rows.append(row)
         print(f"  {clip.relative_to(ROOT)}")
+    rows += old.values()  # rows whose JSON is gone keep their answers
     write_csv(SHEET, rows, FIELDS)
     print(f"{len(rows)} clips. Fill in {SHEET.relative_to(ROOT)}, then run without --clips.")
 
 
+def compare(row: dict) -> dict[str, bool | None]:
+    """One sheet row against the targets. None means the cell is not filled in yet."""
+    result: dict[str, bool | None] = {}
+    for f in EAR:
+        answer = row[f].strip().lower()
+        result[f] = answer == "y" if answer else None
+    bpm, key = row["mixxx_bpm"].strip().replace(",", "."), row["mixxx_key"].strip()
+    try:
+        result["bpm"] = abs(float(row["bpm"]) - float(bpm)) <= 1 if bpm else None
+        result["key"] = camelot_distance(row["camelot"], to_camelot(key)) <= 1 if key else None
+    except ValueError as e:
+        raise SystemExit(f"{SHEET.name}, track {row['jamendo_id']}: {e}") from None
+    return result
+
+
+def tempo_note(row: dict) -> str:
+    """Says when we are at half or double Mixxx's tempo (fixed in TEMPO_RANGES)."""
+    ours, theirs = float(row["bpm"]), float(row["mixxx_bpm"].replace(",", ".") or 0)
+    if theirs and abs(ours * 2 - theirs) <= 2:
+        return "half tempo"
+    if theirs and abs(ours / 2 - theirs) <= 1:
+        return "double tempo"
+    return ""
+
+
+def verdict(answers: list[bool | None], need: float) -> str:
+    """PASS or FAIL over all tracks, or TODO while some cells are still empty."""
+    if not answers or None in answers:
+        return "TODO"
+    return "PASS" if sum(answers) / len(answers) >= need else "FAIL"
+
+
 def report() -> None:
     rows = read_csv(SHEET)
-    beats_ok = downbeats_ok = bpm_ok = key_ok = checked_bpm = checked_key = 0
+    results = [compare(r) for r in rows]
     print(f"{'track':>8} {'genre':7} {'ours':>7} {'mixxx':>7}  {'key':>4} {'mixxx':>5}  ear")
     for r in rows:
-        ours = float(r["bpm"])
-        line = f"{r['jamendo_id']:>8} {r['genre_group']:7} {ours:7.2f} "
-        if r["mixxx_bpm"]:
-            theirs = float(r["mixxx_bpm"])
-            checked_bpm += 1
-            bpm_ok += abs(ours - theirs) <= 1
-            line += f"{theirs:7.2f}"
-        else:
-            line += f"{'-':>7}"
-        line += f"  {r['camelot']:>4} "
-        if r["mixxx_key"]:
-            theirs = to_camelot(r["mixxx_key"])
-            checked_key += 1
-            key_ok += camelot_distance(r["camelot"], theirs) <= 1
-            line += f"{theirs:>5}"
-        else:
-            line += f"{'-':>5}"
-        beats_ok += r["beats_ok"].lower() == "y"
-        downbeats_ok += r["downbeats_ok"].lower() == "y"
-        print(f"{line}  {r['beats_ok'] or '-'}/{r['downbeats_ok'] or '-'}")
-
-    n = len(rows)
-    targets = {
-        "beats on time (9 of 10)": (beats_ok, n, 0.9),
-        "downbeats on the one": (downbeats_ok, n, 0.9),
-        "BPM within 1 of Mixxx (9 of 10)": (bpm_ok, checked_bpm, 0.9),
-        "key same or neighbour (7 of 10)": (key_ok, checked_key, 0.7),
-    }
+        print(
+            f"{r['jamendo_id']:>8} {r['genre_group']:7} {r['bpm']:>7} {r['mixxx_bpm'] or '-':>7}  "
+            f"{r['camelot']:>4} {r['mixxx_key'] or '-':>5}  "
+            f"{r['beats_ok'] or '-'}/{r['downbeats_ok'] or '-'}  {tempo_note(r)}"
+        )
     print()
-    for name, (ok, total, need) in targets.items():
-        passed = total > 0 and ok / total >= need
-        print(f"  {'PASS' if passed else 'FAIL'}  {name}: {ok}/{total}")
+    for name, field, need in [
+        ("beats on time (9 of 10)", "beats_ok", 0.9),
+        ("downbeats on the one (9 of 10)", "downbeats_ok", 0.9),
+        ("BPM within 1 of Mixxx (9 of 10)", "bpm", 0.9),
+        ("key same or neighbour (7 of 10)", "key", 0.7),
+    ]:
+        answers = [r[field] for r in results]
+        print(f"  {verdict(answers, need)}  {name}: {answers.count(True)}/{len(answers)}")
 
 
 def main() -> None:
