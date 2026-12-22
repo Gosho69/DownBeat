@@ -10,11 +10,13 @@ from functools import cache
 
 import numpy as np
 
+from downbeat.analysis.grid import typical_step
+
 TEMPO_RANGES = {  # BPM, lowest and highest we accept before halving or doubling
     "edm": (110, 150),
     "pop": (80, 140),
     "hiphop": (70, 115),
-    "rnb": (60, 110),
+    "rnb": (60, 140),
     "latin": (80, 130),
 }
 DEFAULT_RANGE = (75, 150)  # tracks with no genre (user uploads)
@@ -41,7 +43,9 @@ def _model(device: str):
     return Audio2Beats(checkpoint_path="final0", device=device, dbn=False)
 
 
-def track_beats(mono: np.ndarray, sr: int, genre_group: str | None = None, device: str = "cpu"):
+def track_beats(
+    mono: np.ndarray, sr: int, genre_group: str | None = None, device: str = "cpu"
+) -> Beats:
     beats, downbeats = _model(device)(mono, sr)
     bpm_range = TEMPO_RANGES.get(genre_group or "", DEFAULT_RANGE)
     return fix_octave(np.asarray(beats, float), np.asarray(downbeats, float), bpm_range)
@@ -51,7 +55,8 @@ def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, i
     if len(beats) < 2:
         return Beats(beats, downbeats, "none")
     low, high = bpm_range
-    bpm = 60 / np.median(np.diff(beats))
+    step = typical_step(beats)
+    bpm = 60 / step
 
     if bpm < low and bpm * 2 <= high:
         # Half time: add a beat between every two beats, and a downbeat between every two
@@ -62,9 +67,11 @@ def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, i
         return Beats(beats, downbeats, "doubled")
 
     if bpm > high and bpm / 2 >= low:
-        # Double time: keep every other beat, starting from the one the first downbeat is on,
-        # and every other downbeat.
-        start = int(np.argmin(np.abs(beats - downbeats[0]))) % 2 if len(downbeats) else 0
-        return Beats(beats[start::2], downbeats[::2], "halved")
+        # Double time: keep every other beat, counted from the downbeat before it, so a
+        # missed beat can't push the rest of the track on to the off-beat.
+        starts = downbeats if len(downbeats) else beats[:1]
+        last_start = starts[np.searchsorted(starts, beats, side="right").clip(1) - 1]
+        keep = np.round((beats - last_start) / step) % 2 == 0
+        return Beats(beats[keep], downbeats[::2], "halved")
 
     return Beats(beats, downbeats, "none")

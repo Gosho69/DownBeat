@@ -19,6 +19,7 @@ from downbeat.analysis.key import detect_key
 from downbeat.analysis.loudness import measure_loudness
 
 ANALYSIS_VERSION = 1
+MIN_AGREEMENT = 0.7  # below this the bar starts are a guess (3/4 time, unclear downbeats)
 
 
 @dataclass
@@ -38,6 +39,7 @@ class Analysis:
     lufs: float | None
     peak_db: float | None
     beats: list[float]
+    downbeats: list[float]  # as tracked, before the grid
     bars: list[float]
     phrases: list[float]
     timings_s: dict[str, float] = field(default_factory=dict)
@@ -45,14 +47,17 @@ class Analysis:
 
     def summary(self) -> str:
         tempo = "" if self.steady_tempo else " (tempo drifts)"
+        bars = "" if self.downbeat_agreement >= MIN_AGREEMENT else " (bars uncertain)"
         loud = f"{self.lufs:.1f} LUFS" if self.lufs is not None else "silent"
         return (
             f"{Path(self.file).name}: {self.bpm:.2f} BPM{tempo}, {self.camelot} ({self.key}), "
-            f"{loud}, {len(self.bars)} bars"
+            f"{loud}, {len(self.bars)} bars{bars}"
         )
 
 
-def analyse(path: Path | str, genre_group: str | None = None, device: str | None = None):
+def analyse(
+    path: Path | str, genre_group: str | None = None, device: str | None = None
+) -> Analysis:
     timings: dict[str, float] = {}
 
     def timed(name, fn, *args, **kwargs):
@@ -90,6 +95,7 @@ def analyse(path: Path | str, genre_group: str | None = None, device: str | None
         lufs=None if loudness.lufs is None else round(loudness.lufs, 2),
         peak_db=None if loudness.peak_db is None else round(loudness.peak_db, 2),
         beats=ms(grid.beats),
+        downbeats=ms(found.downbeats),
         bars=ms(grid.bars),
         phrases=ms(grid.phrases),
         timings_s=timings,
@@ -98,7 +104,10 @@ def analyse(path: Path | str, genre_group: str | None = None, device: str | None
 
 def save(analysis: Analysis, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(analysis), indent=1))
+    # Write next to the target and rename, so a stopped run never leaves half a file.
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(analysis), indent=1))
+    tmp.replace(path)
 
 
 def load(path: Path) -> Analysis:
