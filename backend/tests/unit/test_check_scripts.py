@@ -82,9 +82,19 @@ def test_http_errors_do_not_show_the_api_key():
     assert "hidden-key" not in str(error.value)
 
 
-def test_download_stops_at_the_size_limit(tmp_path):
+def test_download_stops_at_the_size_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(_common, "MIN_FREE_GB", 0)
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"x" * 3_000_000))
     with httpx.Client(transport=transport) as http:
         assert not _common.download(http, "https://example.com/a", tmp_path / "a.mp3", max_mb=1)
         assert list(tmp_path.iterdir()) == []
         assert _common.download(http, "https://example.com/a", tmp_path / "a.mp3", max_mb=5)
+
+
+def test_a_finished_part_file_over_the_limit_is_skipped(tmp_path, monkeypatch):
+    monkeypatch.setattr(_common, "MIN_FREE_GB", 0)
+    (tmp_path / "a.mp3.part").write_bytes(b"x" * 2_000_000)
+    transport = httpx.MockTransport(lambda request: httpx.Response(416))
+    with httpx.Client(transport=transport) as http:
+        assert not _common.download(http, "https://example.com/a", tmp_path / "a.mp3", max_mb=1)
+    assert list(tmp_path.iterdir()) == []

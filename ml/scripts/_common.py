@@ -73,10 +73,6 @@ def download(http: httpx.Client, url: str, dest: Path, tries: int = 8, max_mb: i
                         f.write(chunk)
                         if f.tell() > max_mb * 1e6:
                             break
-            if tmp.stat().st_size > max_mb * 1e6:
-                print(f"    skipped (larger than {max_mb} MB): {dest.name}")
-                tmp.unlink()
-                return False
             break
         except httpx.HTTPStatusError as e:
             print(f"    skipped (HTTP {e.response.status_code}): {url}")
@@ -87,6 +83,10 @@ def download(http: httpx.Client, url: str, dest: Path, tries: int = 8, max_mb: i
             wait = min(2 ** (attempt + 1), 60)
             print(f"    {type(e).__name__}, retry {attempt + 1}/{tries - 1} in {wait}s")
             time.sleep(wait)
+    if tmp.stat().st_size > max_mb * 1e6:
+        print(f"    skipped (larger than {max_mb} MB): {dest.name}")
+        tmp.unlink()
+        return False
     tmp.rename(dest)
     return True
 

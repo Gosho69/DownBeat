@@ -149,7 +149,7 @@ def main() -> None:
                 if m["number"] in wanted:
                     dest = DATA / "mixotic" / "mixes" / m["file"]
                     print(f"  mix {m['number']:03d} ({m['size_mb']} MB)")
-                    download(http, FILE_URL + m["file"], dest)
+                    download(http, FILE_URL + m["file"], dest, max_mb=2000)  # mixes reach 800 MB
             print(f"Mixes in {(DATA / 'mixotic' / 'mixes').relative_to(ROOT)}")
 
 
