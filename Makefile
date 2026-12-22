@@ -25,7 +25,7 @@ setup-ml: ## Install the audio/ML packages (torch, essentia, demucs, ...)
 	cd backend && uv sync --group ml
 
 # Next and Expo only read .env files in their own folders, so pass on the one value each needs.
-env_value = $$(sed -n 's/^$(1)=//p' .env | tail -1)
+env_value = $$(sed -n 's/^$(1)=//p' .env | tail -1 | sed -e 's/^["'"'"']//' -e 's/["'"'"']$$//')
 
 dev: ## Run API, worker and web app together (Ctrl+C stops all)
 	$(MAKE) -j3 dev-api dev-worker dev-web
