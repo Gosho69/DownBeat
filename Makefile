@@ -3,7 +3,8 @@
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile \
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
-        analyse analyse-check analyse-report sections-check sections-report
+        analyse analyse-check analyse-report sections-check sections-report \
+        mix-check mix-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -99,6 +100,15 @@ sections-check: ## Write songs with a beep at every section, and the sheet to fi
 
 sections-report: ## Score the filled-in section sheet
 	cd backend && uv run python ../ml/scripts/sections_check.py
+
+# Mixer. Clips go to data/checks/mixes/.
+PAIRS ?= 8
+
+mix-check: ## Mix PAIRS pairs of analysed tracks and write the listening sheet (PAIRS=8)
+	cd backend && uv run python ../ml/scripts/mix_check.py --clips --pairs $(PAIRS)
+
+mix-report: ## Score the filled-in listening sheet
+	cd backend && uv run python ../ml/scripts/mix_check.py
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."
