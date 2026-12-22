@@ -30,6 +30,22 @@ def analyse_command(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def make_admin_command(args: argparse.Namespace) -> None:
+    # Imported here, so the other commands don't need the database packages.
+    from sqlalchemy import update
+
+    from downbeat.db.models import User
+    from downbeat.db.session import SessionLocal
+
+    email = args.email.lower()
+    with SessionLocal() as db:
+        found = db.execute(update(User).where(User.email == email).values(role="admin")).rowcount
+        db.commit()
+    if not found:
+        sys.exit(f"No account with the email {email}")
+    print(f"{email} is now an admin")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="downbeat")
     parser.add_argument("--version", action="version", version=__version__)
@@ -41,6 +57,10 @@ def main() -> None:
     p.add_argument("--device", help="cpu or mps (default: mps when available)")
     p.add_argument("--out", type=Path, help="folder for the JSON files (default: data/analysis)")
     p.set_defaults(run=analyse_command)
+
+    p = commands.add_parser("make-admin", help="give an account the admin role")
+    p.add_argument("email")
+    p.set_defaults(run=make_admin_command)
 
     args = parser.parse_args()
     if args.command is None:
