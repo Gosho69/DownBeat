@@ -10,18 +10,24 @@ import numpy as np
 
 
 @cache
-def _model(device: str):
+def _demucs(device: str):
+    """The model and the function that runs it, loaded together and only once.
+
+    all-in-one-infer brings its own copy of Demucs, which replaces the "demucs" package in
+    memory. Importing apply_model again for the second track would get that copy, and it
+    can't run a model from the original package.
+    """
+    from demucs.apply import apply_model
     from demucs.pretrained import get_model
 
-    return get_model("htdemucs").to(device)
+    return get_model("htdemucs").to(device), apply_model
 
 
 def separate(samples: np.ndarray, sr: int, device: str = "cpu") -> dict[str, np.ndarray]:
     """Stems by name, each with the same shape as the input: (n, 2) float32."""
     import torch
-    from demucs.apply import apply_model
 
-    model = _model(device)
+    model, apply_model = _demucs(device)
     if sr != model.samplerate:
         raise ValueError(f"Demucs needs {model.samplerate} Hz audio, got {sr}")
 
