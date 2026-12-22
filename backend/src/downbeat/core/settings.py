@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT_DIR / "data"
     models_dir: Path = ROOT_DIR / "models"
     jwt_secret: str = "change-me"
+    cookie_secure: bool = True  # send login cookies over HTTPS only
 
 
 settings = Settings()

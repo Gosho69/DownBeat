@@ -1,0 +1,64 @@
+"""Password hashing and login tokens.
+
+Passwords are stored as argon2 hashes. argon2 is slow and needs a lot of memory on purpose,
+so a stolen database can't be searched for passwords quickly.
+
+A login token is a JWT: the user's id, the token type and an expiry time, signed with
+JWT_SECRET. Anyone can read a JWT, but nobody can change it without the secret.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+
+from downbeat.core.settings import settings
+
+ALGORITHM = "HS256"
+# The access token is sent with every request, so it is short. The refresh token is only used
+# to get a new access token.
+LIFETIME = {"access": timedelta(hours=1), "refresh": timedelta(days=14)}
+MIN_SECRET_LENGTH = 32
+
+hasher = PasswordHasher()
+# Checked when the email is unknown, so that a wrong email takes as long as a wrong password.
+UNKNOWN_USER_HASH = hasher.hash("no such user")
+
+
+def check_secret() -> None:
+    """Refuse to start with the example secret: it is public, so anyone could sign tokens."""
+    if len(settings.jwt_secret) < MIN_SECRET_LENGTH:
+        raise RuntimeError("Set JWT_SECRET in .env. Generate one with: openssl rand -hex 32")
+
+
+def hash_password(password: str) -> str:
+    return hasher.hash(password)
+
+
+def verify_password(password: str, password_hash: str | None) -> bool:
+    try:
+        hasher.verify(password_hash or UNKNOWN_USER_HASH, password)
+    except VerifyMismatchError:
+        return False
+    return password_hash is not None
+
+
+def create_token(user_id: int, kind: str) -> str:
+    expires = datetime.now(UTC) + LIFETIME[kind]
+    claims = {"sub": str(user_id), "type": kind, "exp": expires}
+    return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def read_token(token: str, kind: str) -> int | None:
+    """The user id in the token, or None if it is changed, expired or of the other type."""
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "type", "exp"]},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    return int(claims["sub"]) if claims["type"] == kind else None
