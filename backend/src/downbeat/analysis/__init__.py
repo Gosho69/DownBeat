@@ -8,6 +8,7 @@ so old files can be found and analysed again.
 """
 
 import json
+import os
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -105,7 +106,7 @@ def analyse(
 def save(analysis: Analysis, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Write next to the target and rename, so a stopped run never leaves half a file.
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # one per process
     tmp.write_text(json.dumps(asdict(analysis), indent=1))
     tmp.replace(path)
 
