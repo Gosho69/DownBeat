@@ -71,7 +71,12 @@ def pick_tracks(count: int | None, split: str) -> list[dict]:
 
 def is_current(path: Path) -> bool:
     """True if the track was already analysed with this version of the code."""
-    return path.exists() and json.loads(path.read_text())["analysis_version"] == ANALYSIS_VERSION
+    if not path.exists():
+        return False
+    try:
+        return json.loads(path.read_text())["analysis_version"] == ANALYSIS_VERSION
+    except ValueError:  # a power cut can leave an empty or half written file
+        return False
 
 
 def is_done(job: Job) -> bool:
