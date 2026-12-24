@@ -51,6 +51,14 @@ uv run alembic revision --autogenerate -m "Add crates"
 Register an account in the app or at http://localhost:8000/docs. To make it an admin, run
 `uv run downbeat make-admin <email>` from `backend/`.
 
+The library that every user sees is made of Creative Commons tracks from Jamendo. To fill it:
+
+```bash
+make data-jamendo   # download the tracks (needs JAMENDO_CLIENT_ID)
+make analyse-all    # takes many hours, can be stopped and started again
+make load-library
+```
+
 ## Run
 
 ```bash
