@@ -7,7 +7,8 @@ database only keeps what the app searches and shows in lists.
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -59,3 +60,30 @@ class Track(Base):
     lufs: Mapped[float | None]
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Mix(Base):
+    """Five ways to mix from track A into track B, asked for by one user."""
+
+    __tablename__ = "mixes"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'mixing', 'ready', 'failed')", name="mixes_status_check"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("tracks.id", ondelete="CASCADE"))
+    b_id: Mapped[int] = mapped_column(ForeignKey("tracks.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(20), server_default="queued")
+    error: Mapped[str | None] = mapped_column(Text)
+
+    # Filled in by the job. The plans are only read as a whole, so they stay one JSON value.
+    problems: Mapped[list | None] = mapped_column(JSONB)  # why the songs don't fit, in words
+    plans: Mapped[list | None] = mapped_column(JSONB)  # five MixPlans, the best one first
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    a: Mapped[Track] = relationship(foreign_keys=a_id, lazy="joined", innerjoin=True)
+    b: Mapped[Track] = relationship(foreign_keys=b_id, lazy="joined", innerjoin=True)
