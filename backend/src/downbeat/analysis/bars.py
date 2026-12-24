@@ -51,6 +51,11 @@ def measure_bars(
     return np.maximum(np.stack(levels, axis=1) + gain, FLOOR_DB)
 
 
+def total_level(levels: np.ndarray) -> np.ndarray:
+    """Level in dB of each bar, all frequencies together."""
+    return 10 * np.log10((10 ** (np.asarray(levels)[:, :3] / 10)).sum(axis=1))
+
+
 def has_vocals(levels: np.ndarray) -> np.ndarray:
     """True for every bar with vocals."""
     return np.asarray(levels)[:, COLUMNS.index("vocals")] > VOCAL_DB
