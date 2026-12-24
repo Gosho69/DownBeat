@@ -363,6 +363,16 @@ def test_short_breaks_and_softer_parts_keep_their_score(track):
         assert "much less" not in reason(track(), b, cut, "energy").text
 
 
+def test_b_may_start_from_its_own_beginning_without_bass_or_drums(track):
+    b = with_levels(track, [("intro", 16), ("verse", 80)], low=[(0, 16, -40.0)],
+                    drums=[(0, 16, -55.0)], bpm=120)  # fmt: skip
+    for levels in b.bar_levels[1:]:
+        levels[3] = -20.0  # B sings, so every later start cuts into a line
+    assert reason(track(100), b, Candidate("cut", 80, 0, 0), "energy").score > 0.8
+    assert reason(track(100), b, Candidate("cut", 80, 8, 0), "energy").score < 0.3
+    assert build_variants(track(100), b)[0].entry_bar == 0
+
+
 @pytest.mark.parametrize("shift", [0.0, -30.0])
 def test_songs_without_bass_or_drums_are_not_punished_for_it(track, shift):
     # What is left in those two columns moves by 40 dB, but nobody hears it.

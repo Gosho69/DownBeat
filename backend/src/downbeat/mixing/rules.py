@@ -213,8 +213,9 @@ def energy_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[f
             left = max(left, no_bass_level(b, c.entry_bar - 1))
         hole = min(0.0, left - before)
 
-    # With A gone, nothing covers for B if its own bass or drums are out.
-    missing, parts = missing_groove(b, b_end)
+    # With A gone, nothing covers for B if its own bass or drums are out. A song that starts
+    # from its beginning hasn't lost them yet: its intro simply builds up.
+    missing, parts = missing_groove(b, b_end) if b_end else (0.0, "")
 
     score = max(0.0, 1 - max(abs(jump), abs(hole), missing) / ENERGY_LIMIT)
     if missing > max(abs(jump), abs(hole)):
