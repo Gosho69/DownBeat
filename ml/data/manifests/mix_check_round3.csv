@@ -2,7 +2,7 @@ a,b,genres,variant,technique,exit_bar,entry_bar,fit,score,rating,notes
 510028,1215807,rnb into pop,1,echo_out,128,4,0.68,0.705,3,
 1912589,1438647,edm into latin,1,echo_out,88,16,0.64,0.606,1, very bad and not smooth transition at all - the next song doesnt fit at all
 1912589,1367203,edm into rnb,1,echo_out,104,0,0.67,0.707,3, not really nice - the transition itself can be better
-1119654,1396771,pop into hiphop,1,echo_out,64,0,0.70,0.671,0, the worst one - really bad part in the first sog to introudce the second no thought abiut this transition honestly full of crap
+1119654,1396771,pop into hiphop,1,echo_out,64,0,0.70,0.671,1, the worst one - really bad part in the first sog to introudce the second no thought abiut this transition honestly full of crap
 1396771,1215807,hiphop into pop,1,echo_out,46,4,0.73,0.788,3, fine but could be better - the songs are not really fitting well together the transition itself was ok
 1438647,1424351,latin into rnb,1,echo_out,48,0,0.65,0.688,3, not so good = too much intro in the second song nothing happening the idea is to introduce the songs in the right parts - phrases
 1215807,1367203,pop into rnb,1,echo_out,48,0,0.76,0.715,3.5, bad song choice - the transistion was ok
