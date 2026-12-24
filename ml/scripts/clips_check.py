@@ -89,7 +89,7 @@ def report() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--clips", action="store_true", help="write the clips and the sheet")
-    ap.add_argument("--per-kind", type=int, default=5, help="pairs for each kind of mistake")
+    ap.add_argument("--per-kind", type=int, default=10, help="pairs for each kind of mistake")
     args = ap.parse_args()
     if args.clips:
         make_clips(args.per_kind)

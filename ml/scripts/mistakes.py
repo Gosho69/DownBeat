@@ -170,7 +170,7 @@ def tempo(m: Mix, rng: random.Random) -> Broken | None:
     sizes = [s for s in SPEEDS if s * m.c.length_bars * BEATS_PER_BAR >= MIN_DRIFT]
     if not sizes or not drums_meet(m):
         return None
-    # Towards B's own speed, so a broken clip is not stretched more than a correct one.
+    # Towards B's own speed. Away from it, B would always be stretched more than in the good clip.
     direction = -1 if m.tempo.rate > 1 else 1
     return Broken(m.c, speed=1 + direction * rng.choice(sizes))
 

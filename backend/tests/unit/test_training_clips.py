@@ -43,31 +43,25 @@ def test_the_bars_of_the_dj_are_found_again(track, bars, early, late):
     assert (c.exit_bar, c.entry_bar, c.length_bars) == (48, 8, bars)
 
 
-def test_a_clear_overlap_gives_the_same_bars(track):
-    a = b = track(120)
-    # Both songs were clear for the whole blend: A until its end, B from its start.
-    row = {"length_beats": "32", "mix_start_s": "100", "mix_end_s": "116",
-           "cue_out_a_s": str(a.bars[56]), "cue_in_b_s": str(b.bars[8])}  # fmt: skip
-    c = dj_mix(row, a, b).c
-    assert (c.exit_bar, c.entry_bar, c.length_bars) == (48, 8, 8)
-
-
 def test_dj_points_we_cannot_use_say_why(track):
     a, b = track(120), track(124)
     row = cues(a, b, 48, 8, 16)
     singer = track(120, vocals=range(96))
     assert dj_mix(row, a, track(150)) == "tempo"
+    assert dj_mix(row | {"length_beats": "32"}, a, b) == "cues overlap"
     assert dj_mix(cues(a, b, 48, 8, 16, mix_bpm=60), a, b) == "half or double tempo"
+    slipped = row | {"cue_in_b_s": str(float(row["cue_in_b_s"]) + 60 / b.bpm)}  # by one beat
+    assert dj_mix(slipped, a, b) == "bars don't meet"
     assert dj_mix(row, singer, track(124, vocals=range(96))) == "no clean place"
 
 
-def test_real_mixotic_rows_share_no_mix_and_no_song_between_splits():
+def test_real_mixotic_rows_share_no_dj_and_no_song_between_splits():
     rows = mixotic_rows()
     assert Counter(r["split"] for r in rows)["train"] > 150
-    for what in ("mix", "songs"):
+    for what in ("dj", "songs"):
         seen = {s: set() for s in ("train", "val", "test")}
         for r in rows:
-            seen[r["split"]] |= {r["mix"]} if what == "mix" else r["songs"]
+            seen[r["split"]] |= {r["dj"]} if what == "dj" else r["songs"]
         assert not seen["train"] & (seen["val"] | seen["test"])
         assert not seen["val"] & seen["test"]
 
@@ -79,6 +73,13 @@ def test_pairs_are_balanced_and_the_same_every_run(track):
     assert pairs == pick_pairs(dict(reversed(tracks.items())), "val")
     assert set(Counter(tracks[y].genre_group for _, y in pairs).values()) == {15}
     assert max(Counter(x for x, _ in pairs).values()) <= training_clips.MAX_PER_SONG
+
+
+def test_one_song_more_changes_few_pairs(track):
+    tracks = {str(i): track(genre="pop") for i in range(20)}
+    before = pick_pairs(tracks, "val")
+    after = pick_pairs(tracks | {"new": track(genre="pop")}, "val")
+    assert len(set(before) - set(after)) <= sum("new" in p for p in after)
 
 
 def test_recipes_break_one_thing_and_hide_it_from_the_numbers(track):

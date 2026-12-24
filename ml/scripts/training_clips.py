@@ -21,6 +21,7 @@ Usage (from backend/):
 
 import argparse
 import hashlib
+import multiprocessing
 import random
 import re
 import time
@@ -74,6 +75,7 @@ MAX_PER_SONG = 4  # times one song is used as A, and as B
 # A technique for every length of a DJ's blend. Which one the DJ used is not known.
 BLENDS = {4: "short_blend", 8: "short_blend", 16: "bass_swap", 32: "eq_blend"}
 MAX_MOVE = 4  # bars from the DJ's point to a phrase start of A
+MAX_OFF = 0.2  # bars that B may be off A's bars. One beat is 0.25
 MARGIN_S = 13.0  # the 10 s that are heard, B up to 15 % faster, and some room for the effects
 OTHER_TEMPO = 0.15  # the mix and our analysis count beats at a different level (half or double)
 
@@ -107,19 +109,21 @@ def song_names(source: dict) -> set[str]:
 def mixotic_rows() -> list[dict]:
     """The trusted transitions with their two sources and a split.
 
-    Whole mixes go to one split. A song in two splits would be a leak, so a transition is left
-    out if one of its songs is also in a smaller split.
+    All mixes of a DJ go to one split. A song in two splits would be a leak, so a transition is
+    left out if one of its songs is also in a smaller split.
     """
+    djs = {m["number"]: m["dj"] for m in read_csv(MANIFESTS / "mixotic_mixes.csv")}
     sources = {(s["mix_number"], s["position"]): s for s in read_csv(analyse_tracks.SOURCES)}
     rows = [t for t in read_csv(analyse_tracks.TRANSITIONS) if t["trusted"] == "1"]
     for t in rows:
         t["a"], t["b"] = (sources[str(int(t["mix"])), t[f"position_{x}"]] for x in "ab")
+        t["dj"] = djs[str(int(t["mix"]))]
         t["songs"] = song_names(t["a"]) | song_names(t["b"])
-    split = assign([{"artist_id": t["mix"], "genre_group": "edm"} for t in rows], SEED)
+    split = assign([{"artist_id": t["dj"], "genre_group": "edm"} for t in rows], SEED)
 
     kept, taken = [], set()
     for name in ("test", "val", "train"):
-        mine = [t | {"split": name} for t in rows if split[t["mix"]] == name]
+        mine = [t | {"split": name} for t in rows if split[t["dj"]] == name]
         kept += [t for t in mine if not t["songs"] & taken]
         taken |= {song for t in kept for song in t["songs"]}
     return kept
@@ -129,30 +133,33 @@ def dj_mix(row: dict, a: Analysis, b: Analysis) -> Mix | str:
     """The DJ's transition as a mix for our renderer, or why there is none.
 
     The alignment knows the last beat where A alone was clearly heard (cue_out_a) and the first
-    where B was (cue_in_b). `length_beats` is how far A's end lies after B's start in the mix. If
-    it is negative, neither song was clear for that long, because both were playing. So in
-    both cases the songs met between the two cues, and both played at the same tempo there.
-    That tells us which bar of B was on which bar of A. We keep that, rounded to whole bars, and
-    start at the nearest phrase of A, because the cues are only exact to about 8 beats.
+    where B was (cue_in_b). In between neither song was clear, because both were playing: that
+    is the blend, and `length_beats` is its length as a negative number. If the cues overlap
+    instead, the alignment was often a few bars off in our tests, so we leave those out.
+    Inside the blend both play at the same tempo, so the two cues tell us which bar of B was on
+    which bar of A. We keep that, rounded to whole bars, and start at the nearest phrase of A,
+    because the cues are only exact to about 8 beats.
     """
     tempo = match_tempo(a, b)
     if not tempo.matched:
         return "tempo"
-    beats = int(row["length_beats"])
-    seconds = float(row["mix_end_s"]) - float(row["mix_start_s"])
-    if abs(beats) >= 8 and abs(beats / seconds * 60 / a.bpm - 1) > OTHER_TEMPO:
+    beats = -int(row["length_beats"])
+    if beats < 0:
+        return "cues overlap"
+    seconds = float(row["mix_start_s"]) - float(row["mix_end_s"])
+    if beats >= 8 and abs(beats / seconds * 60 / a.bpm - 1) > OTHER_TEMPO:
         return "half or double tempo"
 
     def bar_at(track: Analysis, seconds: float) -> float:
         return (seconds - track.bars[0]) * track.bpm / 60 / BEATS_PER_BAR
 
-    together = abs(beats) / BEATS_PER_BAR
+    together = beats / BEATS_PER_BAR
     start_a = bar_at(a, float(row["cue_out_a_s"]))
-    start_b = bar_at(b, float(row["cue_in_b_s"]))
-    if beats > 0:
-        start_a -= together
-    else:
-        start_b -= together * tempo.b_bars_per_bar
+    start_b = bar_at(b, float(row["cue_in_b_s"])) - together * tempo.b_bars_per_bar
+    # The DJ put bar on bar. If they don't meet here, the alignment slipped by some beats.
+    off = start_b - start_a * tempo.b_bars_per_bar
+    if abs(off - round(off)) > MAX_OFF:
+        return "bars don't meet"
 
     def bar_of_b(bar_a: float) -> int:
         return round(start_b + (bar_a - start_a) * tempo.b_bars_per_bar)
@@ -202,7 +209,8 @@ def pick_pairs(tracks: dict[str, Analysis], split: str) -> list[tuple[str, str]]
         for x, y in permutations(sorted(tracks), 2)
         if match_tempo(tracks[x], tracks[y]).matched and not match_problems(tracks[x], tracks[y])
     ]
-    random.Random(f"{SEED}-{split}").shuffle(fitting)
+    # A random order that stays when a song is added, so the clips made before can be used again.
+    fitting.sort(key=lambda p: random.Random(f"{SEED}-{p[0]}-{p[1]}").random())
     # Pairs inside one genre first, because results are also reported without one genre.
     fitting.sort(key=lambda p: tracks[p[0]].genre_group != tracks[p[1]].genre_group)
     picked, as_a, as_b, per_genre = [], Counter(), Counter(), Counter()
@@ -415,6 +423,9 @@ def render_all(groups: list[tuple[Transition, list[dict]]], jobs: int) -> set[st
                 left = minutes / done * (len(groups) - done)
                 print(f"[{done}/{len(groups)}] {mixes} new mixes, about {left:.0f} min left")
     except KeyboardInterrupt:
+        # Waiting for them can hang after Ctrl-C. A half written clip is never used.
+        for process in multiprocessing.active_children():
+            process.kill()
         raise SystemExit("Stopped. Run it again to go on.") from None
     finally:
         pool.shutdown(cancel_futures=True)
