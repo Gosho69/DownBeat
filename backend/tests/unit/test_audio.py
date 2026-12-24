@@ -82,3 +82,12 @@ def test_decoding_keeps_the_level(tmp_path):
     wave = 0.5 * np.sin(2 * np.pi * 440 * np.arange(SR) / SR)
     sf.write(path, np.stack([wave, wave], axis=1), SR)
     assert np.abs(decode(path).samples).max() == pytest.approx(0.5, abs=0.001)
+
+
+def test_rejects_samples_that_are_not_numbers(tmp_path):
+    path = tmp_path / "damaged.wav"
+    samples = np.zeros(SR, dtype=np.float32)
+    samples[100] = np.nan
+    sf.write(path, samples, SR, subtype="FLOAT")
+    with pytest.raises(AudioError, match="damaged"):
+        decode(path)
