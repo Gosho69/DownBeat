@@ -110,10 +110,11 @@ def api(sessions, data_dir, run_jobs, monkeypatch):
 
 @pytest.fixture
 def redis_down(monkeypatch):
-    def fail(track_id):
+    def fail(row_id):
         raise RedisConnectionError("down")
 
     monkeypatch.setattr("downbeat.api.tracks.enqueue_analysis", fail)
+    monkeypatch.setattr("downbeat.api.mixes.enqueue_mix", fail)
 
 
 def email(name: str) -> str:

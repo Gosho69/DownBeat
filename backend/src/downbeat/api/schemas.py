@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
+MAX_ID = 2**31 - 1  # the largest number an id column can hold
+
 # Lower case, so Ana@mail.com and ana@mail.com are the same account.
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 
@@ -59,4 +61,63 @@ class TrackOut(BaseModel):
     key_camelot: str | None
     key_conf: float | None
     lufs: float | None
+    created_at: datetime
+
+
+class MatchOut(BaseModel):
+    track: TrackOut
+    fit: float  # 0 to 1, see downbeat.mixing.fit
+
+
+class MixIn(BaseModel):
+    a_id: int = Field(ge=1, le=MAX_ID)  # the song that is playing
+    b_id: int = Field(ge=1, le=MAX_ID)  # the song that comes in
+
+
+class ReasonOut(BaseModel):
+    term: str
+    score: float
+    text: str
+
+
+class RampOut(BaseModel):
+    """One move of one control, see downbeat.mixing.plan."""
+
+    deck: str
+    control: str
+    start: float
+    end: float
+    from_value: float
+    to_value: float
+
+
+class PlanOut(BaseModel):
+    technique: str
+    name: str
+    difficulty: str
+    score: float
+    scored_by: str
+    exit_bar: int
+    entry_bar: int
+    length_bars: int
+    lead_bars: int
+    b_rate: float
+    beats_match: bool
+    reasons: list[ReasonOut]
+    tutorial: list[str]
+    ramps: list[RampOut]
+
+
+class MixOut(BaseModel):
+    """`plans` and `problems` are null until the status is ready."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    a: TrackOut
+    b: TrackOut
+    status: str
+    error: str | None
+    problems: list[str] | None
+    plans: list[PlanOut] | None
     created_at: datetime

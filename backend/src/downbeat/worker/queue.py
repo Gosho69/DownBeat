@@ -9,8 +9,13 @@ redis = Redis.from_url(settings.redis_url)
 queue = Queue("default", connection=redis)
 
 ANALYSE_TIMEOUT = "15m"
+MIX_TIMEOUT = "5m"
 
 
 def enqueue_analysis(track_id: int) -> None:
     # The job is given by name, so the API doesn't have to load the analysis code.
     queue.enqueue("downbeat.worker.jobs.analyse_track", track_id, job_timeout=ANALYSE_TIMEOUT)
+
+
+def enqueue_mix(mix_id: int) -> None:
+    queue.enqueue("downbeat.worker.jobs.mix_tracks", mix_id, job_timeout=MIX_TIMEOUT)
