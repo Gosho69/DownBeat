@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 import soundfile as sf
+from scipy.signal import lfilter
 
 from downbeat.analysis.audio import Audio, decode
 from downbeat.mixing import build_variants
@@ -33,10 +34,10 @@ def silence(analysis):
     return np.zeros((int(analysis.duration_s * SR), 2), np.float32)
 
 
-def plan_for(technique, length, exit_bar=80, entry_bar=8, rate=1.0, ratio=1):
-    ramps = TECHNIQUES[technique].ramps(length * 4)
+def plan_for(technique, length, exit_bar=80, entry_bar=8, rate=1.0, ratio=1, lead=0):
+    ramps = TECHNIQUES[technique].ramps((length or lead) * 4)
     return MixPlan("a", "b", technique, exit_bar, entry_bar, length, rate, ratio, ramps,
-                   1.0, "b0", [], "", [])  # fmt: skip
+                   1.0, "b0", [], "", [], lead, lead * 4.0)  # fmt: skip
 
 
 def test_eq_changes_nothing_with_all_knobs_in_the_middle():
@@ -137,6 +138,38 @@ def test_echo_rings_on_after_the_fader_is_down(track):
     zero, beat = 16 * SR, SR // 2
     assert rms(clip[zero : zero + beat]) == pytest.approx(0.6 * rms(song), rel=0.05)
     assert not clip[zero + 8 * beat + 1 :].any()
+
+
+@pytest.mark.parametrize("technique", ["echo_out", "filter_drop"])
+def test_no_hole_before_the_switch(track, technique):
+    """With B faded in, no beat around the switch is much quieter than the song before it."""
+    a, b = track(), track()
+    rng = np.random.default_rng(0)
+    # Songs have most of their power in the bass, so mix brown-ish and white noise.
+    white = rng.normal(0, 0.1, (int(a.duration_s * SR), 2))
+    song = (lfilter([0.1], [1, -0.98], white, axis=0) + 0.3 * white).astype(np.float32)
+    beat = SR // 2
+    drops = {}
+    for lead in (0, 4):
+        clip = render_transition(
+            Audio(song, SR), Audio(song[::-1].copy(), SR), a, b, plan_for(technique, 0, lead=lead)
+        )
+        levels = [20 * np.log10(rms(clip[i : i + beat])) for i in range(SR, 24 * SR, beat)]
+        drops[lead] = levels[0] - min(levels)
+    assert drops[4] < drops[0] - 1
+    assert drops[4] < 8
+
+
+@pytest.mark.parametrize("bpm_b", [120.0, 90.0])
+def test_entry_bar_lands_on_the_switch_after_a_lead(track, bpm_b):
+    a, b = track(120.0), track(bpm_b)
+    song = silence(b)
+    entry = round(b.bars[8] * SR)
+    song[entry : entry + 441] = tone(4000, 0.01, 0.8)
+    plan = plan_for("echo_out", 0, lead=4)
+    plan.lead_beats = 16 * 120 / bpm_b
+    out = render_transition(Audio(silence(a), SR), Audio(song, SR), a, b, plan)[:, 0]
+    assert abs(np.flatnonzero(np.abs(out) > 0.05)[0] - 16 * SR) <= 0.002 * SR
 
 
 def test_loud_tracks_never_clip(track):

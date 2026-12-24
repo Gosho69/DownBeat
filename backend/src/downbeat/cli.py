@@ -10,6 +10,7 @@ from downbeat.analysis import ANALYSIS_VERSION, Analysis, AudioError, analyse, l
 from downbeat.analysis.beats import TEMPO_RANGES
 from downbeat.core.settings import settings
 from downbeat.mixing import MixError, build_variants
+from downbeat.mixing.fit import match_problems
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
 
@@ -58,6 +59,8 @@ def mix_command(args: argparse.Namespace) -> None:
                 track.genre_group = genre
             print(track.summary())
             tracks.append(track)
+        problems = match_problems(*tracks)
+        print(f"Not recommended: {', '.join(problems)}." if problems else "Good match.")
         plans = build_variants(*tracks)
         paths = write_variants(*tracks, plans, out_dir)
     except (AudioError, MixError) as e:

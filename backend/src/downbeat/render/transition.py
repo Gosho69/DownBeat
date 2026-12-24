@@ -5,25 +5,13 @@ import numpy as np
 from downbeat.analysis import Analysis
 from downbeat.analysis.audio import Audio
 from downbeat.analysis.bars import TARGET_LUFS
-from downbeat.mixing.plan import BEATS_PER_BAR, START, MixPlan, Ramp
+from downbeat.mixing.plan import BEATS_PER_BAR, MixPlan, Ramp, positions
 from downbeat.render.effects import change_tempo, echo_tail, eq, gain, high_pass, limit
 
 BARS_AROUND = 8  # bars of A before the mix and of B after it
 FLICK_S = 0.01  # a sudden move takes 10 ms and ends exactly on its beat, so it doesn't click
 MARGIN_S = 0.5  # extra audio around the part of B we stretch
 FADE_IN_S, FADE_OUT_S = 0.05, 2.0  # of the whole clip
-
-
-def positions(ramps: list[Ramp], control: str, beats: np.ndarray, flick: float) -> np.ndarray:
-    """Position of one control at every sample. It stays still between its moves."""
-    moves = [r for r in ramps if r.control == control]
-    if not moves:
-        return np.full(len(beats), float(START[control]))
-    x, y = [], []
-    for r in moves:
-        x += [min(r.start, r.end - flick), r.end]
-        y += [r.from_value, r.to_value]
-    return np.interp(beats, x, y)
 
 
 def cut_out(samples: np.ndarray, first: int, n: int) -> np.ndarray:
@@ -57,7 +45,7 @@ def render_transition(
     beat = 60 / a.bpm * sr  # samples per beat, at A's tempo
     flick = FLICK_S * sr / beat
 
-    # `zero` is the sample of the clip where B's first beat lands.
+    # `zero` is the sample of the clip where B's entry bar lands on A's exit bar.
     exit_sample = round(a.bars[plan.exit_bar] * sr)
     zero = min(exit_sample, round(BARS_AROUND * BEATS_PER_BAR * beat))
     after = round((plan.length_bars + BARS_AROUND) * BEATS_PER_BAR * beat)
@@ -70,21 +58,26 @@ def render_transition(
     mix = sound * fader
     if any(r.control == "echo" for r in ramps_a):
         # The echo comes after the fader, so it rings on when the fader goes down.
-        tail = echo_tail(sound[zero - round(beat) : zero], sr)[:after]
+        # Repeats at B's tempo, so the echo fits the song that comes in.
+        one_beat = beat if plan.beats_match else 60 / b.bpm * sr
+        tail = echo_tail(sound[zero - round(one_beat) : zero], sr)[:after]
         mix[zero : zero + len(tail)] += tail
 
     # Stretch only the part of B we need, starting a little before the entry point.
     margin = round(MARGIN_S * sr)
     entry_sample = round(b.bars[plan.entry_bar] * sr)
-    needed = round(after * plan.b_rate) + 2 * margin
-    part = cut_out(audio_b.samples, entry_sample - margin, needed)
+    lead = round(plan.lead_beats * beat)  # B already plays this long before `zero`
+    needed = round((lead + after) * plan.b_rate) + 2 * margin
+    part = cut_out(audio_b.samples, entry_sample - round(lead * plan.b_rate) - margin, needed)
     if plan.b_rate != 1:
         part = change_tempo(part, sr, plan.b_rate)
     # B fades in over the 10 ms before its first beat.
-    lead = min(zero, round(FLICK_S * sr))
+    start = max(zero - lead, 0)
+    fade = min(start, round(FLICK_S * sr))
     deck_b = np.zeros((n, 2))
-    deck_b[zero - lead :] = cut_out(part, round(margin / plan.b_rate) - lead, after + lead)
-    deck_b[zero - lead : zero] *= np.linspace(0, 1, lead)[:, None]
+    skip = round(margin / plan.b_rate) + lead - zero  # sample of `part` at the clip's start
+    deck_b[start - fade :] = cut_out(part, skip + start - fade, n - start + fade)
+    deck_b[start - fade : start] *= np.linspace(0, 1, fade)[:, None]
     ramps_b = [r for r in plan.ramps if r.deck == "B"]
     sound, fader = play_deck(deck_b * loudness_gain(b), sr, ramps_b, beats, flick)
     mix += sound * fader

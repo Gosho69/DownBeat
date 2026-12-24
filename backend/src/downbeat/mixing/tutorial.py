@@ -1,12 +1,13 @@
 """Turns a mix plan into steps for the DDJ-FLX4, with the control names printed on it.
 
-Track A is on deck 1 and track B on deck 2. Bars are counted from the moment B starts, so
-"bar 1" is the first bar of the mix.
+Track A is on deck 1 and track B on deck 2. Bars are counted from the moment B comes in, so
+"bar 1" is the first bar of the mix. If B is faded in first, that happens before bar 1.
 """
 
 from downbeat.analysis import Analysis
 from downbeat.mixing.plan import BEATS_PER_BAR, START, MixPlan, Ramp
 from downbeat.mixing.structure import section_at
+from downbeat.mixing.techniques import HALF_FILTER
 
 DECKS = {"A": "deck 1", "B": "deck 2"}
 MOVES = {  # (control, value it moves to)
@@ -16,6 +17,7 @@ MOVES = {  # (control, value it moves to)
     ("low", 1): "turn LOW on {deck} back to 12 o'clock",
     ("mid", 0): "turn MID on {deck} fully left",
     ("filter", 1): "turn CFX on {deck} fully right",
+    ("filter", HALF_FILTER): "turn CFX on {deck} right to about 3 o'clock",
     ("echo", 1): "press ON/OFF in the BEAT FX section",
 }
 
@@ -28,10 +30,10 @@ def count(n: float, thing: str) -> str:
     return f"{n:g} {thing}" if n == 1 else f"{n:g} {thing}s"
 
 
-def when(ramp: Ramp) -> str:
+def when(ramp: Ramp, lead: bool = False) -> str:
     """The time of a move in words."""
-    if ramp.start == ramp.end == 0:
-        return "At the same moment"
+    if ramp.end == 0 and ramp.start >= -1:
+        return "On the first beat of the mix" if lead else "At the same moment"
     first, last = ramp.start / BEATS_PER_BAR, ramp.end / BEATS_PER_BAR
     if ramp.end <= 0 and ramp.start < 0:
         if ramp.start < ramp.end:
@@ -67,7 +69,7 @@ def write_tutorial(a: Analysis, b: Analysis, plan: MixPlan) -> list[str]:
             f"Turn on Master Tempo for deck 2, so its key stays the same. Move TEMPO to"
             f" {change:+.1%}, so B plays at {b.bpm * plan.b_rate:.1f} BPM."
         )
-    steps.append(f"Set the cue point of deck 2 to {place(b, plan.entry_bar)}.")
+    steps.append(f"Set the cue point of deck 2 to {place(b, plan.entry_bar - plan.lead_bars)}.")
 
     # Controls that don't start in their normal position have to be set before the mix.
     first = {(r.deck, r.control): r for r in reversed(plan.ramps)}  # earliest ramp wins
@@ -83,17 +85,30 @@ def write_tutorial(a: Analysis, b: Analysis, plan: MixPlan) -> list[str]:
             "In the BEAT FX section choose Echo on channel 1, 1 beat, with LEVEL/DEPTH just"
             " past the middle. Leave it off for now."
         )
+        if not plan.beats_match:
+            steps.append(
+                f"Set the tempo of BEAT FX to B's {b.bpm:.0f} BPM: hold SHIFT and tap the right"
+                " BEAT button in time with B."
+            )
 
     # Moves at the same time become one step.
     groups: dict[str, list[str]] = {}
     for r in sorted(plan.ramps, key=lambda r: r.end if r.end - r.start <= 1 else r.start):
-        if r.end >= 0 and r.start >= 0:
+        if r.start >= -plan.lead_beats:
             groups.setdefault("play", [])
-        groups.setdefault(when(r), []).append(
+        groups.setdefault(when(r, plan.lead_bars > 0), []).append(
             MOVES[r.control, r.to_value].format(deck=DECKS[r.deck])
         )
     for time, moves in groups.items():
-        if time == "play":
+        if time == "play" and plan.lead_bars:
+            exactly = "" if plan.beats_match else "about "
+            steps.append(
+                f"{exactly}{count(round(plan.lead_beats), 'beat')} before deck 1 reaches"
+                f" {place(a, plan.exit_bar)}, press PLAY/PAUSE on deck 2. Bar {plan.entry_bar + 1}"
+                " of B then lands on that bar, which is bar 1 of the mix.".replace("  ", " ")
+            )
+            steps[-1] = steps[-1][0].upper() + steps[-1][1:]
+        elif time == "play":
             steps.append(
                 f"When deck 1 reaches {place(a, plan.exit_bar)}, press PLAY/PAUSE on deck 2"
                 " exactly on the first beat. This is bar 1 of the mix."

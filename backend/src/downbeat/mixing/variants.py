@@ -3,7 +3,7 @@
 from collections import Counter
 
 from downbeat.analysis import Analysis
-from downbeat.mixing.candidates import find_candidates
+from downbeat.mixing.candidates import b_lead, find_candidates
 from downbeat.mixing.plan import BEATS_PER_BAR, MixPlan
 from downbeat.mixing.rules import score_candidate
 from downbeat.mixing.techniques import TECHNIQUES
@@ -14,6 +14,8 @@ VARIANTS = 5
 # With 5 variants these two limits mean at least 3 techniques and 2 mix points.
 MAX_PER_TECHNIQUE = 2
 MAX_PER_POINT = 3
+MAX_PER_ENTRY = 3  # so one bad entry point in B can't spoil all five
+MAX_SWITCHES = 3  # so two of the five are blends when the beats match
 MIN_BARS = 24  # three phrases, enough for two exits in A
 
 
@@ -31,20 +33,33 @@ def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
     scored.sort(key=lambda s: -s[1])
 
     plans = []
-    techniques, points, used = Counter(), Counter(), set()
-    for c, score, reasons in scored:
+    techniques, points, entries, used = Counter(), Counter(), Counter(), set()
+    switches = [s for s in scored if not s[0].length_bars]
+    blends = [s for s in scored if s[0].length_bars]
+    # First the best with a limit on switches, then fill up from what is left.
+    queue = scored + switches if blends else scored
+    n_switches = 0
+    for turn, (c, score, reasons) in enumerate(queue):
+        is_switch = not c.length_bars
+        if turn < len(scored) and blends and is_switch and n_switches == MAX_SWITCHES:
+            continue
         point = (c.exit_bar, c.entry_bar)
         if (
             techniques[c.technique] == MAX_PER_TECHNIQUE
             or points[point] == MAX_PER_POINT
+            or entries[c.entry_bar] == MAX_PER_ENTRY
             or (c.technique, point) in used  # the same move, only longer or shorter
         ):
             continue
         techniques[c.technique] += 1
         points[point] += 1
+        entries[c.entry_bar] += 1
         used.add((c.technique, point))
+        n_switches += is_switch
 
         technique = TECHNIQUES[c.technique]
+        lead = b_lead(c, tempo)
+        lead_s = b.bars[c.entry_bar] - b.bars[c.entry_bar - lead]
         plan = MixPlan(
             a=a.file,
             b=b.file,
@@ -54,15 +69,18 @@ def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
             length_bars=c.length_bars,
             b_rate=round(tempo.rate, 6),
             b_beats_per_beat=tempo.b_beats_per_beat,
-            ramps=technique.ramps(c.length_bars * BEATS_PER_BAR),
+            ramps=technique.ramps((c.length_bars or c.lead_bars) * BEATS_PER_BAR),
             score=score,
             scored_by="b0",
             reasons=reasons,
             difficulty=technique.difficulty,
             tutorial=[],
+            lead_bars=lead,
+            beats_match=tempo.matched,
+            lead_beats=round(lead_s / tempo.rate * a.bpm / 60, 4),
         )
         plan.tutorial = write_tutorial(a, b, plan)
         plans.append(plan)
         if len(plans) == VARIANTS:
             break
-    return plans
+    return sorted(plans, key=lambda p: -p.score)

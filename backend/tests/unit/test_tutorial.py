@@ -1,3 +1,4 @@
+from downbeat.mixing import build_variants
 from downbeat.mixing.plan import MixPlan
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.mixing.tutorial import write_tutorial
@@ -32,16 +33,31 @@ def test_echo_out_starts_before_the_mix(track):
     text = steps(track(100), track(128), "echo_out", 0)
     assert text[1] == "Leave TEMPO on deck 2 at 0, so B plays at 128.0 BPM."
     assert "choose Echo on channel 1, 1 beat" in text[3]
-    assert text[4] == "1 bar before the mix, turn LOW on deck 1 fully left."
-    assert text[5] == "1 beat before the mix, press ON/OFF in the BEAT FX section."
-    assert text[6].startswith("When deck 1 reaches bar 81")
-    assert text[7] == "At the same moment, pull the channel fader of deck 1 all the way down."
+    moves = "turn LOW on deck 1 fully left and press ON/OFF in the BEAT FX section."
+    assert text[4] == f"1 beat before the mix, {moves}"
+    assert text[5].startswith("When deck 1 reaches bar 81")
+    assert text[6] == "At the same moment, pull the channel fader of deck 1 all the way down."
     assert text[-1].startswith("When the echo has faded")
 
 
 def test_filter_drop(track):
     text = steps(track(), track(), "filter_drop", 0)
-    assert text[3] == "Slowly over the last 4 bars before the mix, turn CFX on deck 1 fully right."
+    move = "turn CFX on deck 1 right to about 3 o'clock."
+    assert text[3] == f"Slowly over the last 4 bars before the mix, {move}"
+
+
+def test_b_is_faded_in_before_the_switch(track):
+    quiet = [[-40.0, -40.0, -40.0, -90.0, -40.0]] * 8  # so B doesn't start from bar 1
+    levels = quiet + [[-20.0, -20.0, -20.0, -90.0, -20.0]] * 88
+    a, b = track(100), track(125, bar_levels=levels)
+    plan = next(p for p in build_variants(a, b) if p.technique == "echo_out" and p.lead_bars)
+    text = "\n".join(plan.tutorial)
+    assert f"bar {plan.entry_bar - plan.lead_bars + 1}, at" in plan.tutorial[2]
+    assert "Get ready: pull the channel fader of deck 2 all the way down" in text
+    assert "B's 125 BPM" in text
+    assert f"About {round(plan.lead_beats)} beats before deck 1 reaches bar" in text
+    order = ["press PLAY/PAUSE on deck 2", "push the channel fader of deck 2", "On the first beat"]
+    assert [text.index(s) for s in order] == sorted(text.index(s) for s in order)
 
 
 def test_every_technique_can_be_explained(track):

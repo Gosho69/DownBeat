@@ -4,7 +4,8 @@ B is stretched to A's tempo if it needs only a small change. How much a song can
 stretched before it sounds wrong depends on the genre: least for hip-hop, most for
 electronic music (Chen & Wang, 2017). The limits are our starting values, tuned by ear.
 
-If the beats can't be matched, B plays at its own speed and the tracks never overlap.
+If the beats can't be matched, B plays at its own speed. Then it is only
+faded in under the last bars of A, without its bass, and never blended.
 """
 
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ class Tempo:
     change: float  # speed change B would need to match A, 0.016 = 1.6 % faster
     limit: float
     problem: str  # why the beats can't be matched, empty if they can
+    b_bars_per_bar: float  # bars of B that pass in one bar of A
 
     @property
     def matched(self) -> bool:
@@ -43,5 +45,5 @@ def match_tempo(a: Analysis, b: Analysis) -> Tempo:
     elif abs(change) > limit:
         problem = f"{a.bpm:.0f} and {b.bpm:.0f} BPM are too far apart"
     if problem:
-        return Tempo(1.0, 1, change, limit, problem)
-    return Tempo(1 + change, beats, change, limit, "")
+        return Tempo(1.0, 1, change, limit, problem, b.bpm / a.bpm)
+    return Tempo(1 + change, beats, change, limit, "", beats)

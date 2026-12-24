@@ -36,7 +36,8 @@ def test_mix_uses_saved_analyses(track, tmp_path, run, capsys):
     assert len(list((tmp_path / "data" / "mixes" / "a-b").glob("*.mp3"))) == 5
     out = capsys.readouterr().out
     assert "Analysing" not in out
-    assert "Filter and drop" in out
+    assert "Short blend" in out
+    assert "Good match." in out
 
 
 def test_mix_says_why_it_failed(track, tmp_path, run):
