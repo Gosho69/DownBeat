@@ -52,6 +52,14 @@ def test_a_second_run_only_does_what_is_missing(jobs, capsys):
     assert todo[0].out.stat().st_mtime_ns == before  # only the preview was missing
 
 
+def test_a_broken_json_file_is_analysed_again(jobs):
+    todo = jobs("a")
+    run(todo)
+    todo[0].out.write_text("")
+    assert run(todo) == []
+    assert analyse_tracks.is_current(todo[0].out)
+
+
 def test_many_crashes_in_a_row_stop_the_run(jobs):
     with pytest.raises(SystemExit, match="in a row"):
         run(jobs(*(f"crash{i}" for i in range(MAX_CRASHES)), "a"))
