@@ -1,0 +1,21 @@
+a,b,genres,variant,technique,exit_bar,entry_bar,fit,score,rating,notes
+510028,1215807,rnb into pop,1,echo_out,128,4,0.68,0.705,3,
+1912589,1438647,edm into latin,1,echo_out,88,16,0.64,0.606,1, very bad and not smooth transition at all - the next song doesnt fit at all
+1912589,1367203,edm into rnb,1,echo_out,104,0,0.67,0.707,3, not really nice - the transition itself can be better
+1119654,1396771,pop into hiphop,1,echo_out,64,0,0.70,0.671,0, the worst one - really bad part in the first sog to introudce the second no thought abiut this transition honestly full of crap
+1396771,1215807,hiphop into pop,1,echo_out,46,4,0.73,0.788,3, fine but could be better - the songs are not really fitting well together the transition itself was ok
+1438647,1424351,latin into rnb,1,echo_out,48,0,0.65,0.688,3, not so good = too much intro in the second song nothing happening the idea is to introduce the songs in the right parts - phrases
+1215807,1367203,pop into rnb,1,echo_out,48,0,0.76,0.715,3.5, bad song choice - the transistion was ok
+1215807,61127,pop into edm,1,short_blend,52,0,0.62,0.765,4.5, this was really nice
+510028,1862339,rnb into edm,1,echo_out,128,16,0.70,0.721,3.5, ok transitin
+1438647,1515912,latin into latin,1,filter_sweep,56,0,0.72,0.736,4, it was nice
+1159159,1438647,hiphop into latin,1,filter_sweep,44,0,0.60,0.685,4, nice one
+1396771,1358656,hiphop into rnb,1,echo_out,46,0,0.63,0.681,3, ok transition but not so good song choice
+1119654,1373026,pop into edm,1,echo_out,64,0,0.68,0.666,2, bad place to introduce the second song
+1373026,61127,edm into edm,1,echo_out,104,24,0.61,0.711,1, bad in general 
+1424351,1862339,rnb into edm,1,echo_out,51,16,0.60,0.757,3, ok
+1862339,1912589,edm into edm,1,echo_out,56,8,0.70,0.744,3,
+1862339,1159159,edm into hiphop,1,echo_out,56,0,0.79,0.815,3,
+1373026,1912589,edm into edm,1,echo_out,104,32,0.73,0.674,3.5,
+61127,510028,edm into rnb,1,echo_out,104,8,0.70,0.652,4,
+1159159,1373026,hiphop into edm,1,echo_out,60,0,0.72,0.736,2,

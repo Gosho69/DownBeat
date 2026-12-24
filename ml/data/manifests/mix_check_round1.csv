@@ -1,0 +1,41 @@
+a,b,genres,variant,technique,exit_bar,entry_bar,score,rating,notes
+1396771,1468287,hiphop into hiphop,1,echo_out,36,22,0.761,3,it was ok but too direct transition.
+1396771,1468287,hiphop into hiphop,2,echo_out,46,22,0.761,2,same as above too direct would be better to have a build before swapping songs and transitioning
+1396771,1468287,hiphop into hiphop,3,cut,36,22,0.742,3,ok but for these songs not really sutiable to cut but it wasnt bad
+1396771,1468287,hiphop into hiphop,4,cut,46,22,0.741,3, same as what I said above.
+1396771,1468287,hiphop into hiphop,5,filter_drop,36,22,0.727,3, too much effect while nothing else was playing and kinda sonds like the song ends and also the prhases doesnt alifgn well too direct again no build into the next song
+1424351,1367203,rnb into rnb,1,echo_out,64,0,0.785,4,it was all right but can be better
+1424351,1367203,rnb into rnb,2,cut,64,0,0.765,5, this was a lot better very nice
+1424351,1367203,rnb into rnb,3,echo_out,51,0,0.758,4.5, sounded good
+1424351,1367203,rnb into rnb,4,filter_drop,64,0,0.750,5, really good
+1424351,1367203,rnb into rnb,5,cut,51,0,0.738,5, very nice
+1159159,1468287,hiphop into hiphop,1,echo_out,52,22,0.764,2,very bad direct and not build in the song also the transition was bad itslef and the two songs doesn sound harmonically togethrer
+1159159,1468287,hiphop into hiphop,2,echo_out,44,22,0.760,1, second song on the wrong part introudeced really bad transtiotion not smooth and harmonical at all
+1159159,1468287,hiphop into hiphop,3,cut,52,22,0.744,2, same as what I said above
+1159159,1468287,hiphop into hiphop,4,cut,44,22,0.740,1, same as above 
+1159159,1468287,hiphop into hiphop,5,filter_drop,52,22,0.729,1, same as above 
+172031,1396771,hiphop into hiphop,1,echo_out,95,4,0.734,3, too direct and not enough time for a smooth transtion and build into the next song
+172031,1396771,hiphop into hiphop,2,echo_out,87,12,0.733,4, bettter there was time to intorudce the transtion was ok but I think the songs are not really harmonical withh one another
+172031,1396771,hiphop into hiphop,3,cut,95,4,0.714,2, this was not good cut here is not suitable
+172031,1396771,hiphop into hiphop,4,cut,87,12,0.713,3,same as above though it was a little better than the other cut
+172031,1396771,hiphop into hiphop,5,filter_drop,95,4,0.699,3.5, finde but too much time with filter without the next song coming up maybe slowing increasing it the seconds volume before applying so much effect but it was nice
+1862339,1358656,edm into rnb,1,echo_out,56,12,0.920,1, very bad totally chanigng the mood and sogs not harmonically together just switchin up not ranstiotion
+1862339,1358656,edm into rnb,2,cut,56,12,0.900,1, same as above bad
+1862339,1358656,edm into rnb,3,echo_out,56,20,0.897,2, same as above comments thouth a bit moore smoothenes was there
+1862339,1358656,edm into rnb,4,filter_drop,56,12,0.885,1, trash same as other comments
+1862339,1358656,edm into rnb,5,cut,56,20,0.877,1, very bad songs just do not fit well together
+1912589,1204669,edm into pop,1,echo_out,80,16,0.840,2, not really liknig the next song after that - changing the mood and not so good fit bu overall the transtiotion itslef was ok
+1912589,1204669,edm into pop,2,cut,80,16,0.820,3, a little better but soomething is off - it is ok overall
+1912589,1204669,edm into pop,3,filter_drop,80,16,0.804,1, very bad.- bad using of the effect itself.
+1912589,1204669,edm into pop,4,echo_out,104,16,0.787,1, bad tramsitioning
+1912589,1204669,edm into pop,5,cut,104,16,0.767,2, it is ok - but again not really my thing and sounds kinda bad
+1367203,1515912,rnb into latin,1,echo_out,55,22,0.735,2, i wont rate the transtiotion but choice of songs one another so the trnstiotion all will be bad the enrgy and everything else is not the same aand not really doing a faoucr the mixes
+1367203,1515912,rnb into latin,2,echo_out,60,10,0.734,,
+1367203,1515912,rnb into latin,3,cut,55,22,0.715,,
+1367203,1515912,rnb into latin,4,cut,60,10,0.714,,
+1367203,1515912,rnb into latin,5,filter_drop,55,22,0.700,,
+74271,763476,latin into pop,1,echo_out,92,14,0.844,4, this was solid and I liked it - overall nice
+74271,763476,latin into pop,2,echo_out,92,8,0.844,4, overall nice again but not really good chosing of songs in terms of energy and mood same for all transtiostions of these songs
+74271,763476,latin into pop,3,cut,92,14,0.824,4,
+74271,763476,latin into pop,4,cut,92,8,0.824,4,
+74271,763476,latin into pop,5,filter_drop,92,14,0.809,4,
