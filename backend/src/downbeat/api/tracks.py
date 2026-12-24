@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -12,7 +12,7 @@ from sqlalchemy import or_, select
 
 from downbeat.analysis.audio import MAX_BYTES
 from downbeat.api.deps import CurrentUser, Db, VisibleTrack, existing
-from downbeat.api.schemas import MAX_ID, Genre, TrackOut
+from downbeat.api.schemas import MAX_ID, AnalysisOut, Genre, TrackOut
 from downbeat.core.files import UPLOADS, analysis_path, data_path, preview_path
 from downbeat.db.models import Track
 from downbeat.worker.queue import enqueue_analysis
@@ -101,11 +101,18 @@ def list_tracks(
     db: Db,
     user: CurrentUser,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    mine: bool = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[TrackOut]:
-    """The user's own tracks and the library, newest first. `q` searches title and artist."""
-    query = select(Track).where(or_(Track.owner_id == user.id, Track.owner_id.is_(None)))
+    """The user's own tracks and the library, newest first. `q` searches title and artist.
+
+    `mine` leaves out the library, or a few uploads would be lost between 400 library tracks.
+    """
+    visible = Track.owner_id == user.id
+    if not mine:
+        visible = or_(visible, Track.owner_id.is_(None))
+    query = select(Track).where(visible)
     if q:
         query = query.where(
             or_(
@@ -122,13 +129,11 @@ def get_track(track: VisibleTrack) -> TrackOut:
 
 
 @router.get("/{track_id}/analysis")
-def get_analysis(track: VisibleTrack) -> dict[str, Any]:
-    """The analysis file: beats, bars, key and the rest (see downbeat.analysis.Analysis)."""
+def get_analysis(track: VisibleTrack) -> AnalysisOut:
+    """The parts of the analysis file that the apps draw: bars, sections, levels and key."""
     if track.status != "ready":
         raise HTTPException(409, "This track is not analysed yet")
-    analysis = json.loads(existing(analysis_path(track.id)).read_text())
-    del analysis["file"]  # a path on our disk
-    return analysis
+    return json.loads(existing(analysis_path(track.id)).read_text())
 
 
 @router.get("/{track_id}/audio", response_class=FileResponse)

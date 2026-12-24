@@ -13,6 +13,8 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 # The genres whose usual tempo we know, see downbeat.analysis.beats.TEMPO_RANGES.
 Genre = Literal["edm", "pop", "hiphop", "rnb", "latin"]
 
+TrackStatus = Literal["queued", "analysing", "ready", "failed"]
+
 
 class RegisterIn(BaseModel):
     email: Email
@@ -54,7 +56,7 @@ class TrackOut(BaseModel):
     genre: str | None
     source: str
     license: str | None
-    status: str
+    status: TrackStatus
     error: str | None
     duration_s: float | None
     bpm: float | None
@@ -62,6 +64,30 @@ class TrackOut(BaseModel):
     key_conf: float | None
     lufs: float | None
     created_at: datetime
+
+
+class SectionOut(BaseModel):
+    label: str
+    start_s: float
+    end_s: float
+    first_bar: int  # index into bars
+    n_bars: int
+
+
+class AnalysisOut(BaseModel):
+    """What the apps draw. The rest of downbeat.analysis.Analysis is for the mixer."""
+
+    duration_s: float
+    genre_group: str | None
+    bpm: float
+    steady_tempo: bool
+    downbeat_agreement: float  # below 0.7 the bar starts are a guess
+    key: str
+    camelot: str
+    lufs: float | None
+    bars: list[float]  # start of every bar, in seconds
+    sections: list[SectionOut]
+    bar_levels: list[list[float]]  # per bar in dB: low, mid, high, vocals, drums
 
 
 class MatchOut(BaseModel):

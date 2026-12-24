@@ -158,6 +158,15 @@ def test_everyone_sees_the_library(api, sessions):
     assert track_id in ids
 
 
+def test_a_user_can_list_only_their_own_tracks(api, sessions):
+    library_id = add_library_track(sessions)
+    client = api("ana")
+    track_id = upload(client).json()["id"]
+    upload(api("bob"))
+    assert library_id in [t["id"] for t in client.get("/tracks").json()]
+    assert [t["id"] for t in client.get("/tracks", params={"mine": True}).json()] == [track_id]
+
+
 def test_search_and_pages(api):
     client = api("ana")
     for name in ["One.mp3", "Two.mp3", "100%.mp3"]:
