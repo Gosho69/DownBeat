@@ -1,0 +1,79 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useEffect } from 'react';
+import type { Track } from '@downbeat/shared';
+import { ApiError } from '@/lib/api';
+import { asSentence, GENRE_NAMES, licenceName } from '@/lib/format';
+import { trackQuery } from '@/lib/queries';
+import { Deck } from './deck';
+import { ErrorNote } from './error-note';
+import { ArrowLeftIcon } from './icons';
+import { Matches } from './matches';
+import { TrackStatus } from './track-status';
+
+export function TrackPage({ id }: { id: number }) {
+  const { data: track, error, refetch } = useQuery(trackQuery(id));
+
+  useEffect(() => {
+    if (track) document.title = `${track.title} - DownBeat`;
+  }, [track]);
+
+  return (
+    <>
+      <Link
+        href="/library"
+        className="-ml-1 inline-flex h-11 items-center gap-2 rounded-md px-1 font-medium text-muted hover:text-text"
+      >
+        <ArrowLeftIcon />
+        Library
+      </Link>
+      {track ? (
+        <Content track={track} />
+      ) : (
+        <div className="mt-4">{error && <LoadError error={error} onRetry={() => refetch()} />}</div>
+      )}
+    </>
+  );
+}
+
+function LoadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  if (error instanceof ApiError && error.status === 404) {
+    return <h1 className="font-display text-display font-extrabold">This song does not exist</h1>;
+  }
+  return <ErrorNote message={error.message} onRetry={onRetry} />;
+}
+
+function Content({ track }: { track: Track }) {
+  return (
+    <>
+      <h1 className="mt-2 font-display text-display font-black tracking-[-0.02em] break-words sm:text-display-xl">
+        {track.title}
+      </h1>
+      <p className="mt-2 flex flex-wrap gap-x-4 text-title text-muted">
+        {track.artist && <span className="text-text">{track.artist}</span>}
+        {track.genre && <span>{GENRE_NAMES[track.genre]}</span>}
+        {track.license && (
+          <a href={track.license} className="underline underline-offset-4 hover:text-text">
+            {licenceName(track.license)}
+          </a>
+        )}
+      </p>
+      <div className="mt-6">
+        {track.status === 'ready' ? (
+          <Deck trackId={track.id} aside={<Matches trackId={track.id} />} />
+        ) : (
+          <div className="rounded-lg border border-card-edge bg-paper p-5 text-title shadow-card">
+            <TrackStatus status={track.status} />
+            <p className="mt-2 text-muted">
+              {track.status === 'failed'
+                ? `${asSentence(track.error ?? 'The analysis failed')} Upload it again to have another try.`
+                : 'The song opens here as soon as it is analysed.'}
+            </p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
