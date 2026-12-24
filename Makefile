@@ -102,9 +102,9 @@ sections-report: ## Score the filled-in section sheet
 	cd backend && uv run python ../ml/scripts/sections_check.py
 
 # Mixer. Clips go to data/checks/mixes/.
-PAIRS ?= 8
+PAIRS ?= 20
 
-mix-check: ## Mix PAIRS pairs of analysed tracks and write the listening sheet (PAIRS=8)
+mix-check: ## Mix PAIRS good matches and write the listening sheet (PAIRS=20)
 	cd backend && uv run python ../ml/scripts/mix_check.py --clips --pairs $(PAIRS)
 
 mix-report: ## Score the filled-in listening sheet
