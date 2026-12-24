@@ -3,6 +3,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { withFilter } from '@/lib/format';
 import { tracksQuery } from '@/lib/queries';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
@@ -25,16 +26,31 @@ export function Library() {
   const { upload, stop } = useUpload();
   const [open, setOpen] = useState(false);
   // Also open when you come back to this page while a song is uploading or after it failed.
-  const panelOpen = open || upload.status === 'sending' || upload.status === 'failed';
+  const sending = upload.status === 'sending';
+  const panelOpen = open || sending || upload.status === 'failed';
+
+  // The form, the progress and the closed panel replace each other. Without this, someone on a
+  // keyboard would be sent back to the top of the page each time.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sending) return;
+    const button = toggle.current!;
+    panel.current!.focus();
+    return () => {
+      if (document.activeElement === document.body) button.focus();
+    };
+  }, [sending]);
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-display-xl font-black tracking-[-0.02em]">Library</h1>
         <Button
+          ref={toggle}
           kind={panelOpen ? 'secondary' : 'primary'}
           aria-expanded={panelOpen}
-          disabled={upload.status === 'sending'}
+          disabled={sending}
           onClick={() => {
             stop(); // clears the message of the last upload
             setOpen(!panelOpen);
@@ -45,7 +61,7 @@ export function Library() {
       </div>
 
       {panelOpen && (
-        <div className="mt-6">
+        <div ref={panel} tabIndex={-1} className="mt-6 rounded-lg">
           <UploadPanel onDone={() => setOpen(false)} />
         </div>
       )}
@@ -54,8 +70,8 @@ export function Library() {
       </p>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchBox search={search} mine={mine} />
-        <Filter search={search} mine={mine} />
+        <SearchBox search={search} />
+        <Filter mine={mine} />
       </div>
 
       <div className="mt-4">
@@ -64,7 +80,7 @@ export function Library() {
           <ErrorNote message={tracks.error.message} onRetry={() => tracks.refetch()} />
         )}
         {tracks.isSuccess && rows.length === 0 && (
-          <p className="py-10 text-title text-muted">
+          <p className="py-10 text-title break-words text-muted">
             {search
               ? `Nothing found for "${search}".`
               : 'No songs yet. Upload one to see its beats, key and sections.'}
@@ -100,32 +116,38 @@ export function Library() {
   );
 }
 
-function setFilters(search: string, mine: boolean) {
-  const params = new URLSearchParams();
-  if (search) params.set('q', search);
-  if (mine) params.set('mine', '1');
-  window.history.replaceState(null, '', `/library?${params}`);
+/** Reads the address at this moment, because the other filter may have just changed too. */
+function setFilter(name: 'q' | 'mine', value: string) {
+  window.history.replaceState(null, '', withFilter(window.location.search, name, value));
 }
 
-function SearchBox({ search, mine }: { search: string; mine: boolean }) {
-  const [text, setText] = useState(search);
-  const timer = useRef(0);
+function SearchBox({ search }: { search: string }) {
+  const box = useRef<HTMLInputElement>(null);
+  const timer = useRef(0); // 0 when nobody is typing
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // The Library link clears the search in the address, so the box has to follow.
+  useEffect(() => {
+    if (timer.current === 0 && box.current!.value.trim() !== search) box.current!.value = search;
+  }, [search]);
 
   return (
     <div className="relative flex-1">
       <SearchIcon className="pointer-events-none absolute top-3 left-3 size-5 text-muted" />
       <input
+        ref={box}
         type="search"
         aria-label="Search by title or artist"
         placeholder="Title or artist"
         maxLength={200}
-        value={text}
+        defaultValue={search}
         onChange={(event) => {
-          const value = event.target.value;
-          setText(value);
+          const value = event.target.value.trim();
           window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => setFilters(value.trim(), mine), TYPING_PAUSE_MS);
+          timer.current = window.setTimeout(() => {
+            timer.current = 0;
+            setFilter('q', value);
+          }, TYPING_PAUSE_MS);
         }}
         className={`${INPUT} pl-10`}
       />
@@ -133,12 +155,12 @@ function SearchBox({ search, mine }: { search: string; mine: boolean }) {
   );
 }
 
-function Filter({ search, mine }: { search: string; mine: boolean }) {
+function Filter({ mine }: { mine: boolean }) {
   const option = (label: string, value: boolean) => (
     <button
       type="button"
       aria-pressed={mine === value}
-      onClick={() => setFilters(search, value)}
+      onClick={() => setFilter('mine', value ? '1' : '')}
       className="relative h-9 flex-1 after:absolute after:-inset-1 rounded-sm border border-transparent px-4 font-semibold whitespace-nowrap text-muted hover:text-text aria-pressed:border-control-edge aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-card"
     >
       {label}

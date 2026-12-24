@@ -27,6 +27,7 @@ export function TrackWaveform({ analysis, bands, time, onSeek, onToggle }: Props
   const section = sections.findLast((s) => s.start_s <= time + 0.01);
 
   function onKeyDown(event: React.KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return; // Alt + left is "back"
     // One bar per arrow key. The browser's own step would be a hundredth of a second.
     const target = {
       ArrowLeft: bars[Math.max(0, bar - 1)],

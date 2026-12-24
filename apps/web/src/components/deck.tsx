@@ -8,7 +8,7 @@ import { analysisQuery, bandsQuery, soundQuery } from '@/lib/queries';
 import { bandsFromBars } from '@/lib/waveform';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
-import { AlertIcon, PauseIcon, PlayIcon } from './icons';
+import { AlertIcon, PauseIcon, PlayIcon, SpinnerIcon } from './icons';
 import { SectionList } from './section-list';
 import { TrackWaveform } from './track-waveform';
 import { usePlayer } from './use-player';
@@ -46,11 +46,11 @@ function LoadedDeck({ trackId, analysis, aside }: Props) {
             <Button
               kind="primary"
               className="size-14! px-0"
-              aria-label={player.playing ? 'Pause' : 'Play'}
+              aria-label={sound.isPending ? 'Loading' : player.playing ? 'Pause' : 'Play'}
               disabled={!sound.data || player.unplayable}
               onClick={player.toggle}
             >
-              {player.playing ? <PauseIcon /> : <PlayIcon />}
+              {sound.isPending ? <SpinnerIcon /> : player.playing ? <PauseIcon /> : <PlayIcon />}
             </Button>
             <p className="font-mono text-readout tabular-nums">
               {formatTime(player.time)}

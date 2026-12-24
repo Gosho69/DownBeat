@@ -24,6 +24,7 @@ export const meQuery = queryOptions({
     }
   },
   staleTime: Infinity,
+  refetchOnWindowFocus: 'always', // someone may have logged out or in again in another tab
 });
 
 export function isGuestError(error: unknown): boolean {
@@ -79,7 +80,8 @@ export const matchesQuery = (id: number) =>
 export const soundQuery = (id: number) =>
   queryOptions({
     queryKey: ['sound', id],
-    queryFn: async () => (await api(`/tracks/${id}/audio`)).blob(),
+    // The signal stops the download when the page closes.
+    queryFn: async ({ signal }) => (await api(`/tracks/${id}/audio`, { signal })).blob(),
     staleTime: Infinity,
     gcTime: 0, // up to 50 MB, so it is dropped when the page closes
   });
@@ -90,5 +92,6 @@ export const bandsQuery = (id: number, sound: Blob | undefined) =>
     queryFn: () => measureBands(sound!),
     enabled: sound !== undefined,
     staleTime: Infinity,
+    gcTime: 0, // this query holds on to the sound, so it has to go with it
     retry: false, // a format that the browser can't read stays unreadable
   });

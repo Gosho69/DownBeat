@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useRef, useState } from 'react';
+import { createContext, use, useEffect, useRef, useState } from 'react';
 import type { Genre } from '@downbeat/shared';
 import { endSession, isGuestError } from '@/lib/queries';
 import { fileProblem, uploadFile } from '@/lib/upload';
@@ -25,6 +25,9 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient();
   const [upload, setUpload] = useState<Upload>({ status: 'idle' });
   const running = useRef<AbortController | null>(null);
+
+  // Logging out closes this provider. The rest of the song must not be sent any more.
+  useEffect(() => () => running.current?.abort(), []);
 
   async function start(file: File, genre: Genre | null): Promise<boolean> {
     if (running.current) return false; // a second click must not send the song twice

@@ -26,12 +26,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isGuest) return;
+    const loginUrl = `/login?next=${encodeURIComponent(pathname + window.location.search)}`;
     // Someone whose login expired comes back to the same page. After "Log out" the next person
     // may be someone else.
-    router.replace(loggedOut ? '/login' : `/login?next=${encodeURIComponent(pathname)}`);
+    router.replace(loggedOut ? '/login' : loginUrl);
   }, [isGuest, loggedOut, pathname, router]);
 
-  if (me.isError) {
+  if (me.isError && me.data === undefined) {
     return (
       <main className="p-6 sm:p-10">
         <ErrorNote message={me.error.message} onRetry={() => me.refetch()} />

@@ -19,7 +19,8 @@ export function usePlayer(sound: Blob | undefined) {
     if (!playing) return;
     let frame = 0;
     const follow = () => {
-      setTime(audio.current!.currentTime);
+      if (!audio.current) return; // the page was just closed
+      setTime(audio.current.currentTime);
       frame = requestAnimationFrame(follow);
     };
     follow();
@@ -31,6 +32,7 @@ export function usePlayer(sound: Blob | undefined) {
     playing,
     unplayable,
     toggle: () => {
+      if (!sound) return; // or it would start by itself when the download is done
       if (playing) audio.current!.pause();
       else audio.current!.play().catch(() => {}); // onError below tells what went wrong
     },

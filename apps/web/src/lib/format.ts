@@ -34,6 +34,14 @@ export function asSentence(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.$/, '')}.`;
 }
 
+/** The address of the library with one filter changed. An empty value removes the filter. */
+export function withFilter(currentSearch: string, name: 'q' | 'mine', value: string): string {
+  const params = new URLSearchParams(currentSearch);
+  if (value) params.set(name, value);
+  else params.delete(name);
+  return params.size > 0 ? `/library?${params}` : '/library';
+}
+
 /** Where to go after login. Only our own pages, so a link can't send people to another site. */
 export function safeNext(next: string | null): string {
   return next && /^\/(library|tracks)\b/.test(next) ? next : '/library';

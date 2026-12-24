@@ -52,7 +52,7 @@ function Content({ track }: { track: Track }) {
         {track.title}
       </h1>
       <p className="mt-2 flex flex-wrap gap-x-4 text-title text-muted">
-        {track.artist && <span className="text-text">{track.artist}</span>}
+        {track.artist && <span className="min-w-0 break-words text-text">{track.artist}</span>}
         {track.genre && <span>{GENRE_NAMES[track.genre]}</span>}
         {track.license && (
           <a href={track.license} className="underline underline-offset-4 hover:text-text">

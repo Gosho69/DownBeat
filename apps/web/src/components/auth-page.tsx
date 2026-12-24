@@ -67,7 +67,9 @@ export function AuthPage({ mode }: { mode: keyof typeof TEXT }) {
           <h1 className="font-display text-display-xl font-black tracking-[-0.02em]">
             {text.title}
           </h1>
-          <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-5">
+          {/* "post": if someone is quicker than our script, the browser sends the form itself, and
+              its default would put the password in the address. */}
+          <form method="post" onSubmit={onSubmit} className="mt-8 flex flex-col gap-5">
             <Field
               id="email"
               name="email"

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asSentence, formatTime, formatTimeLeft, licenceName, safeNext } from './format.ts';
+import {
+  asSentence,
+  formatTime,
+  formatTimeLeft,
+  licenceName,
+  safeNext,
+  withFilter,
+} from './format.ts';
 
 test('times', () => {
   assert.equal(formatTime(0), '0:00');
@@ -23,8 +30,16 @@ test('licence names', () => {
   assert.equal(licenceName('https://example.com'), 'Licence');
 });
 
+test('changing one filter of the library keeps the other', () => {
+  assert.equal(withFilter('', 'q', 'a&b'), '/library?q=a%26b');
+  assert.equal(withFilter('?q=house', 'mine', '1'), '/library?q=house&mine=1');
+  assert.equal(withFilter('?q=house&mine=1', 'q', ''), '/library?mine=1');
+  assert.equal(withFilter('?q=house', 'q', ''), '/library');
+});
+
 test('the login page only sends people to our own pages', () => {
   assert.equal(safeNext('/tracks/12'), '/tracks/12');
+  assert.equal(safeNext('/library?q=house&mine=1'), '/library?q=house&mine=1');
   for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\\evil.com', '/login']) {
     assert.equal(safeNext(bad), '/library');
   }

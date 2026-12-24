@@ -29,8 +29,13 @@ export function TrackRowHeader() {
 
 export function TrackRow({ track: listed }: { track: Track }) {
   // The list is read once. Only a song that is not finished is asked about again.
-  const { data } = useQuery({ ...trackQuery(listed.id), enabled: isUnfinished(listed) });
-  const track = isUnfinished(listed) ? (data ?? listed) : listed;
+  // Starting from the listed song keeps the questions going when the first one gets no answer.
+  const { data } = useQuery({
+    ...trackQuery(listed.id),
+    enabled: isUnfinished(listed),
+    initialData: listed,
+  });
+  const track = isUnfinished(listed) ? data : listed;
 
   return (
     <li
@@ -46,7 +51,9 @@ export function TrackRow({ track: listed }: { track: Track }) {
           {track.title}
         </Link>
         {track.status === 'failed' ? (
-          <p className="break-words text-danger">{track.error && asSentence(track.error)}</p>
+          <p className="line-clamp-2 break-words text-danger">
+            {track.error && asSentence(track.error)}
+          </p>
         ) : (
           track.artist && <p className="truncate text-muted">{track.artist}</p>
         )}
