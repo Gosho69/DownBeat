@@ -77,6 +77,6 @@ def fix_octave(beats: np.ndarray, downbeats: np.ndarray, bpm_range: tuple[int, i
         keep = np.round((beats - last_start) / step) % 2 == 0
         # Keep every other bar, counted by position, so a missed downbeat can't shift the bars.
         bar = np.concatenate([[0], np.cumsum(np.round(np.diff(downbeats) / (4 * step)))])
-        return Beats(beats[keep], downbeats[bar % 2 == 0], "halved")
+        return Beats(beats[keep], downbeats[bar[: len(downbeats)] % 2 == 0], "halved")
 
     return Beats(beats, downbeats, "none")

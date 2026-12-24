@@ -174,3 +174,11 @@ def test_doubling_puts_every_downbeat_on_a_beat():
     fixed = fix_octave(beats, beats[::4], (110, 150))
     assert fixed.octave_fix == "doubled"
     assert np.isin(fixed.downbeats, fixed.beats).all()
+
+
+def test_double_time_without_downbeats_is_halved():
+    beats = np.arange(0, 60, 60 / 170)
+    fixed = fix_octave(beats, np.array([]), (70, 115))
+    assert fixed.octave_fix == "halved"
+    assert len(fixed.downbeats) == 0
+    assert np.diff(fixed.beats) == pytest.approx(120 / 170)
