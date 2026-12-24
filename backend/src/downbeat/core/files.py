@@ -13,3 +13,7 @@ def data_path(relative: str) -> Path:
 
 def analysis_path(track_id: int) -> Path:
     return settings.data_dir / "analysis" / "tracks" / f"{track_id}.json"
+
+
+def preview_path(track_id: int) -> Path:
+    return settings.data_dir / "previews" / "tracks" / f"{track_id}.mp3"

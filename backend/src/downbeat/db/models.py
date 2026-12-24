@@ -32,6 +32,9 @@ class Track(Base):
         CheckConstraint(
             "status IN ('queued', 'analysing', 'ready', 'failed')", name="tracks_status_check"
         ),
+        CheckConstraint(
+            "genre IN ('edm', 'pop', 'hiphop', 'rnb', 'latin')", name="tracks_genre_check"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -41,6 +44,7 @@ class Track(Base):
     )
     title: Mapped[str] = mapped_column(String(200))
     artist: Mapped[str | None] = mapped_column(String(200))
+    genre: Mapped[str | None] = mapped_column(String(20))  # helps to find the right tempo
     source: Mapped[str] = mapped_column(String(20))
     license: Mapped[str | None] = mapped_column(Text)
     audio_path: Mapped[str] = mapped_column(Text)  # relative to data/

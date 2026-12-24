@@ -56,16 +56,21 @@ def analysed(monkeypatch):
     """Replaces the real analysis, which has its own tests. Returns the files it was given."""
     files = []
 
-    def fake_analyse(path):
+    def fake_analyse(path, genre_group=None):
         files.append(path)
         return Analysis(
-            file=str(path), duration_s=200.0, genre_group=None, bpm=124.0, offset_s=0.1,
+            file=str(path), duration_s=200.0, genre_group=genre_group, bpm=124.0, offset_s=0.1,
             steady_tempo=True, grid_error_ms=5.0, octave_fix="none", downbeat_agreement=1.0,
             key="A minor", camelot="8A", key_confidence=0.9, lufs=-9.5, peak_db=0.0,
             beats=[0.1], downbeats=[0.1], bars=[0.1], phrases=[0.1],
         )  # fmt: skip
 
+    def fake_preview(analysis, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"a preview")
+
     monkeypatch.setattr(jobs, "analyse", fake_analyse)
+    monkeypatch.setattr(jobs, "make_preview", fake_preview)
     return files
 
 

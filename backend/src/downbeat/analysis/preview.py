@@ -1,13 +1,20 @@
 """A 30 second MP3 preview for the swipe app, starting at the first chorus."""
 
+from __future__ import annotations
+
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+from downbeat.analysis.audio import decode
 from downbeat.analysis.bars import TARGET_LUFS
 from downbeat.analysis.grid import BARS_PER_PHRASE
 from downbeat.analysis.sections import Section
+
+if TYPE_CHECKING:
+    from downbeat.analysis import Analysis
 
 PREVIEW_S = 30.0
 FADE_S = 0.5
@@ -54,3 +61,9 @@ def write_preview(
         input=clip.astype(np.float32).tobytes(), check=True,
     )  # fmt: skip
     tmp.replace(path)
+
+
+def make_preview(analysis: Analysis, path: Path) -> None:
+    """Write the preview of an analysed track."""
+    audio = decode(analysis.file)
+    write_preview(audio.samples, audio.sr, analysis.preview_start_s, analysis.lufs, path)

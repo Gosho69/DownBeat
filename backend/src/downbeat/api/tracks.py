@@ -12,8 +12,8 @@ from sqlalchemy import or_, select
 
 from downbeat.analysis.audio import MAX_BYTES
 from downbeat.api.deps import CurrentUser, Db, VisibleTrack
-from downbeat.api.schemas import TrackOut
-from downbeat.core.files import UPLOADS, analysis_path, data_path
+from downbeat.api.schemas import Genre, TrackOut
+from downbeat.core.files import UPLOADS, analysis_path, data_path, preview_path
 from downbeat.db.models import Track
 from downbeat.worker.queue import enqueue_analysis
 
@@ -71,12 +71,14 @@ def upload_track(
     filename: str,
     title: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     artist: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    genre: Genre | None = None,
 ) -> TrackOut:
     """Store an uploaded file and queue its analysis. Poll GET /tracks/{id} for the status."""
     track = Track(
         owner_id=user.id,
         title=title or Path(filename).stem[:200],
         artist=artist,
+        genre=genre,
         source="upload",
         audio_path=audio_path,
     )
@@ -131,3 +133,12 @@ def get_analysis(track: VisibleTrack) -> dict[str, Any]:
 def get_audio(track: VisibleTrack) -> FileResponse:
     """The audio file. FileResponse answers Range requests, so a player can jump around."""
     return FileResponse(data_path(track.audio_path))
+
+
+@router.get("/{track_id}/preview")
+def get_preview(track: VisibleTrack) -> FileResponse:
+    """30 seconds from the best part of the track."""
+    path = preview_path(track.id)
+    if track.status != "ready" or not path.exists():
+        raise HTTPException(409, "This track has no preview yet")
+    return FileResponse(path)
