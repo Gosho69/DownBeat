@@ -75,9 +75,10 @@ def plan_json(plan: MixPlan) -> dict:
 def with_titles(error: Exception, titles: dict[Path, str]) -> str:
     """The message names our files on disk. The user knows the tracks by their titles."""
     message = str(error)
-    for path, title in titles.items():
-        for name in (str(path.resolve()), str(path), path.name):
-            message = message.replace(name, title)
+    # Whole paths first: the name 234.mp3 is also a part of the path audio/1234.mp3.
+    for name_of in (lambda p: str(p.resolve()), str, lambda p: p.name):
+        for path, title in titles.items():
+            message = message.replace(name_of(path), title)
     return message
 
 

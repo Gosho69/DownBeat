@@ -4,6 +4,7 @@ There are three roles. A guest is anyone without a valid token and can only regi
 in. A user sees their own tracks and the library. An admin sees everything.
 """
 
+from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Path
@@ -15,7 +16,9 @@ from downbeat.core.security import read_token
 from downbeat.db.models import Mix, Track, User
 from downbeat.db.session import get_db
 
-Db = Annotated[Session, Depends(get_db)]
+# "function": give the connection back before the response is sent. Otherwise 15 people who
+# listen to a track on a slow network would use up all connections.
+Db = Annotated[Session, Depends(get_db, scope="function")]
 Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 
 
@@ -64,6 +67,13 @@ def visible_mix(mix_id: Id, db: Db, user: CurrentUser) -> Mix:
     if mix is None or (mix.user_id != user.id and user.role != "admin"):
         raise HTTPException(404, "Mix not found")
     return mix
+
+
+def existing(path: FilePath) -> FilePath:
+    """The files can be gone while the database still knows the track, like on a new computer."""
+    if not path.is_file():
+        raise HTTPException(404, "The file is missing on the server")
+    return path
 
 
 VisibleTrack = Annotated[Track, Depends(visible_track)]

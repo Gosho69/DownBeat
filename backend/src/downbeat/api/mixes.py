@@ -11,8 +11,8 @@ from redis.exceptions import RedisError
 from sqlalchemy import or_, select
 
 from downbeat.analysis import Analysis, load
-from downbeat.api.deps import CurrentUser, Db, VisibleMix, VisibleTrack, find_track
-from downbeat.api.schemas import MatchOut, MixIn, MixOut, TrackOut
+from downbeat.api.deps import CurrentUser, Db, VisibleMix, VisibleTrack, existing, find_track
+from downbeat.api.schemas import MAX_ID, MatchOut, MixIn, MixOut, TrackOut
 from downbeat.core.files import analysis_path, mix_folder
 from downbeat.db.models import Mix, Track
 from downbeat.mixing.fit import match_problems, song_fit
@@ -48,7 +48,7 @@ def list_mixes(
     db: Db,
     user: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[MixOut]:
     """The user's own mixes, newest first."""
     query = select(Mix).where(Mix.user_id == user.id)
@@ -60,7 +60,7 @@ def get_mix(mix: VisibleMix) -> MixOut:
     return mix
 
 
-@router.get("/mixes/{mix_id}/audio/{number}")
+@router.get("/mixes/{mix_id}/audio/{number}", response_class=FileResponse)
 def get_mix_audio(
     mix: VisibleMix, number: Annotated[int, InPath(ge=1, le=VARIANTS)]
 ) -> FileResponse:
@@ -70,7 +70,7 @@ def get_mix_audio(
     if number > len(mix.plans):
         raise HTTPException(404, "Mix not found")
     technique = mix.plans[number - 1]["technique"]
-    return FileResponse(mix_folder(mix.id) / f"{number}-{technique}.mp3")
+    return FileResponse(existing(mix_folder(mix.id) / f"{number}-{technique}.mp3"))
 
 
 @router.get("/tracks/{track_id}/matches")
@@ -83,6 +83,7 @@ def list_matches(
     """Songs that go well after this one, the best first."""
     if track.status != "ready":
         raise HTTPException(409, "This track is not analysed yet")
+    existing(analysis_path(track.id))
     a = read_analysis(track.id)
     others = db.scalars(
         select(Track).where(
@@ -93,6 +94,8 @@ def list_matches(
     )
     found = []
     for other in others:
+        if not analysis_path(other.id).exists():
+            continue  # one missing file must not break the list for everyone
         b = read_analysis(other.id)
         if not match_problems(a, b):
             found.append((song_fit(a, b).score, other))

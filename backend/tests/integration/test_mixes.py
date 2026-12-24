@@ -1,12 +1,18 @@
 import json
+import shutil
 
 import numpy as np
 import pytest
 import soundfile as sf
+from fastapi.responses import FileResponse
 
 from downbeat.analysis import save
+from downbeat.api import tracks
+from downbeat.api.main import app
+from downbeat.api.mixes import read_analysis
 from downbeat.core.files import analysis_path
 from downbeat.db.models import Mix, Track, User
+from downbeat.db.session import get_db
 from downbeat.worker import jobs
 from downbeat.worker.queue import enqueue_mix
 
@@ -28,7 +34,8 @@ def add_track(sessions, data_dir, track):
         with sessions() as session:
             owner_id = None
             if owner:
-                owner_id = session.query(User.id).filter(User.email.startswith(owner)).scalar()
+                email = f"{owner}@tests.example.com"
+                owner_id = session.query(User.id).filter_by(email=email).scalar()
             row = Track(
                 title=title, source="upload", audio_path=audio, status=status, owner_id=owner_id
             )
@@ -66,7 +73,9 @@ def test_two_tracks_give_five_mixes(api, add_track, run_jobs, data_dir):
     for number in range(1, 6):
         sound = client.get(f"/mixes/{mix_id}/audio/{number}")
         assert (sound.status_code, sound.headers["content-type"]) == (200, "audio/mpeg")
-        assert len(sound.content) > 10_000
+        technique = mix["plans"][number - 1]["technique"]
+        file = data_dir / f"mixes/app/{mix_id}/{number}-{technique}.mp3"
+        assert sound.content == file.read_bytes()
     assert client.get(f"/mixes/{mix_id}/audio/6").status_code == 422
     assert [m["id"] for m in client.get("/mixes").json()] == [mix_id]
 
@@ -108,6 +117,7 @@ def test_only_two_different_analysed_tracks_can_be_mixed(api, add_track):
     assert ask(client, a, 2**31 - 1).status_code == 404
     assert ask(client, a, 2**31).status_code == 422
     assert client.get("/mixes").json() == []
+    assert client.get("/mixes", params={"offset": 2**63}).status_code == 422
 
 
 def test_a_mix_belongs_to_one_user(api, add_track, run_jobs):
@@ -122,6 +132,64 @@ def test_a_mix_belongs_to_one_user(api, add_track, run_jobs):
     assert api("boss", role="admin").get(f"/mixes/{mix_id}").status_code == 200
 
 
+def test_a_missing_audio_file_is_named_by_its_title(api, add_track, run_jobs, data_dir):
+    client = api("ana")
+    # The file name of the first track is the end of the file name of the second one.
+    a, b = add_track("234"), add_track("1234")
+    (data_dir / "audio/1234.wav").unlink()
+    mix_id = ask(client, a, b).json()["id"]
+    run_jobs()
+    assert client.get(f"/mixes/{mix_id}").json()["error"] == "file not found: 1234"
+
+
+def test_a_track_that_was_analysed_again_is_read_again(data_dir, track):
+    save(track(bpm=120.0), analysis_path(1))
+    assert read_analysis(1).bpm == 120.0
+    save(track(bpm=130.0), analysis_path(1))
+    assert read_analysis(1).bpm == 130.0
+
+
+def test_missing_files_give_404(api, add_track, run_jobs, data_dir):
+    client = api("ana")
+    a, b = add_track("One"), add_track("Two")
+    mix_id = ask(client, a, b).json()["id"]
+    run_jobs()
+    shutil.rmtree(data_dir / "mixes")
+    (data_dir / "audio/Two.wav").unlink()
+    analysis_path(b).unlink()
+    for url in [
+        f"/mixes/{mix_id}/audio/1",
+        f"/tracks/{b}/audio",
+        f"/tracks/{b}/analysis",
+        f"/tracks/{b}/matches",
+    ]:
+        assert client.get(url).status_code == 404
+    found = client.get(f"/tracks/{a}/matches")  # the other songs can still be compared
+    assert found.status_code == 200
+    assert b not in [m["track"]["id"] for m in found.json()]
+
+
+def test_sending_audio_does_not_hold_a_database_connection(api, add_track, monkeypatch):
+    client = api("ana")
+    track_id = add_track("One")
+    get_test_db = app.dependency_overrides[get_db]
+    events = []
+
+    def watched_db():
+        yield from get_test_db()
+        events.append("connection closed")
+
+    class WatchedResponse(FileResponse):
+        async def __call__(self, scope, receive, send):
+            events.append("sending")
+            await super().__call__(scope, receive, send)
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, watched_db)
+    monkeypatch.setattr(tracks, "FileResponse", WatchedResponse)
+    assert client.get(f"/tracks/{track_id}/audio").status_code == 200
+    assert events == ["connection closed", "sending"]
+
+
 def test_guests_cannot_mix(api):
     guest = api()
     assert ask(guest, 1, 2).status_code == 401
@@ -133,6 +201,18 @@ def test_without_redis_no_mix_is_kept(api, add_track, redis_down):
     client = api("ana")
     assert ask(client, add_track("One"), add_track("Two")).status_code == 503
     assert client.get("/mixes").json() == []
+
+
+def test_the_newest_mix_comes_first(api, add_track):
+    client = api("ana")
+    a, b = add_track("One"), add_track("Two")
+    first, second = ask(client, a, b).json()["id"], ask(client, b, a).json()["id"]
+    assert [m["id"] for m in client.get("/mixes").json()] == [second, first]
+    assert [m["id"] for m in client.get("/mixes", params={"offset": 1}).json()] == [first]
+
+
+def test_a_job_for_a_deleted_mix_does_nothing(sessions):
+    jobs.mix_tracks(2**31 - 1)
 
 
 def test_a_restarted_worker_fails_the_interrupted_mix(api, add_track, sessions):
@@ -166,7 +246,7 @@ def test_matches_are_songs_that_fit(api, add_track, sessions, data_dir):
     minor = add_track("Relative major", camelot="8B")
     add_track("Wrong key", camelot="2A")
     add_track("Wrong tempo", bpm=125.0)
-    add_track("Not ready", status="queued")
+    waiting = add_track("Not ready", status="queued")
     mine = add_track("Mine", owner="ana", camelot="9A")
 
     def matches(client, **params):
@@ -176,3 +256,4 @@ def test_matches_are_songs_that_fit(api, add_track, sessions, data_dir):
     assert matches(ana)[-1] == minor  # major against minor counts as another mood
     assert mine not in matches(bob)
     assert len(matches(ana, limit=1)) == 1
+    assert ana.get(f"/tracks/{waiting}/matches").status_code == 409
