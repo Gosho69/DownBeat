@@ -33,6 +33,24 @@ make setup        # creates .env, installs Python and Node packages, installs gi
 make setup-ml     # audio/ML packages: torch, essentia, demucs, MuQ, ... (several GB)
 ```
 
+## Database
+
+Fill in `DATABASE_URL` and `JWT_SECRET` in `.env`, then create the tables:
+
+```bash
+make migrate      # also run it after pulling new code
+```
+
+After a change in `backend/src/downbeat/db/models.py`, create a migration from `backend/`, read
+it, and run `make migrate`:
+
+```bash
+uv run alembic revision --autogenerate -m "Add crates"
+```
+
+Register an account in the app or at http://localhost:8000/docs. To make it an admin, run
+`uv run downbeat make-admin <email>` from `backend/`.
+
 ## Run
 
 ```bash
@@ -64,7 +82,7 @@ file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 
 ```bash
 make test               # backend unit tests
-make test-integration   # needs the Supabase database and Redis
+make test-integration   # needs the migrated database and Redis, leaves nothing behind
 make lint               # ruff, ESLint, TypeScript, Prettier
 ```
 

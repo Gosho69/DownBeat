@@ -81,7 +81,7 @@ def analyse(
     mono = audio.mono
     found = timed("beats", track_beats, mono, audio.sr, genre_group, device)
     try:
-        grid = timed("grid", fit_grid, found.beats, found.downbeats)
+        grid = timed("grid", fit_grid, found.beats, found.downbeats, audio.duration)
     except ValueError as e:
         raise AudioError(f"{Path(path).name}: {e}") from None
     key = timed("key", detect_key, mono, audio.sr)
