@@ -4,7 +4,7 @@
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
-        mix-check mix-report
+        mix-check mix-report clips clips-check clips-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -119,6 +119,16 @@ mix-check: ## Mix PAIRS good matches and write the listening sheet (PAIRS=20)
 
 mix-report: ## Score the filled-in listening sheet
 	cd backend && uv run python ../ml/scripts/mix_check.py
+
+# Training clips for MixScorer. Audio goes to data/clips/.
+clips: ## Make good and broken versions of every transition (hours, can be stopped)
+	cd backend && uv run python ../ml/scripts/training_clips.py
+
+clips-check: ## Pick pairs of a good and a broken clip and write the listening sheet
+	cd backend && uv run python ../ml/scripts/clips_check.py --clips
+
+clips-report: ## Score the filled-in listening sheet
+	cd backend && uv run python ../ml/scripts/clips_check.py
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."
