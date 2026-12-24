@@ -1,0 +1,41 @@
+a,b,genres,variant,technique,exit_bar,entry_bar,fit,score,rating,notes
+1373026,1862339,edm into edm,1,echo_out,88,16,0.90,0.884,4.5,
+1373026,1862339,edm into edm,2,filter_drop,88,16,0.90,0.884,5,
+1373026,1862339,edm into edm,3,echo_out,96,16,0.90,0.883,4,
+1373026,1862339,edm into edm,4,filter_sweep,88,8,0.90,0.789,5,
+1373026,1862339,edm into edm,5,filter_sweep,96,8,0.90,0.788,5,
+172031,1119654,hiphop into pop,1,short_blend,103,0,0.70,0.795,3,wrong part to intoruce the next song like wrong part of the second song to play for the transition a little strange
+172031,1119654,hiphop into pop,2,filter_sweep,103,0,0.70,0.785,4,
+172031,1119654,hiphop into pop,3,echo_out,103,8,0.70,0.780,2, bad transtition vocals overelaping
+172031,1119654,hiphop into pop,4,short_blend,95,0,0.70,0.780,4,
+172031,1119654,hiphop into pop,5,filter_drop,103,8,0.70,0.775,3,
+1396771,1468287,hiphop into hiphop,1,echo_out,36,10,0.83,0.752,3,mid transition - not so good
+1396771,1468287,hiphop into hiphop,2,echo_out,46,10,0.83,0.752,3,same thing
+1396771,1468287,hiphop into hiphop,3,filter_drop,36,10,0.83,0.737,2,bad too direct and sound like just playing the next song - not really a transition
+1396771,1468287,hiphop into hiphop,4,filter_drop,46,10,0.83,0.737,2, same thing
+1396771,1468287,hiphop into hiphop,5,cut,36,22,0.83,0.693,2, same thing
+1862339,1358656,edm into rnb,1,echo_out,56,12,0.57,0.794,2, bad song choice and also not good transition - no time to intriudce the next song
+1862339,1358656,edm into rnb,2,filter_drop,56,12,0.57,0.779,2,
+1862339,1358656,edm into rnb,3,echo_out,56,20,0.57,0.776,3,
+1862339,1358656,edm into rnb,4,filter_drop,56,20,0.57,0.761,2,
+1862339,1358656,edm into rnb,5,cut,56,12,0.57,0.696,2,
+1358656,1367203,rnb into rnb,1,echo_out,48,0,0.73,0.736,4,
+1358656,1367203,rnb into rnb,2,echo_out,58,0,0.73,0.734,4,
+1358656,1367203,rnb into rnb,3,cut,48,0,0.73,0.731,3.5,
+1358656,1367203,rnb into rnb,4,filter_sweep,58,13,0.73,0.663,4,
+1358656,1367203,rnb into rnb,5,filter_sweep,58,8,0.73,0.663,4,
+1119654,1862339,pop into edm,1,echo_out,56,16,0.74,0.771,3.5,
+1119654,1862339,pop into edm,2,echo_out,72,16,0.74,0.770,4.5,
+1119654,1862339,pop into edm,3,filter_drop,56,16,0.74,0.766,3.5,
+1119654,1862339,pop into edm,4,short_blend,56,8,0.74,0.669,5,
+1119654,1862339,pop into edm,5,filter_sweep,56,8,0.74,0.659,5,
+1424351,1367203,rnb into rnb,1,echo_out,64,0,0.72,0.713,3.5,
+1424351,1367203,rnb into rnb,2,filter_drop,64,0,0.72,0.698,4,
+1424351,1367203,rnb into rnb,3,echo_out,51,0,0.72,0.695,4,
+1424351,1367203,rnb into rnb,4,cut,64,0,0.72,0.688,4,
+1424351,1367203,rnb into rnb,5,filter_drop,51,0,0.72,0.680,3.5,
+1912589,1204669,edm into pop,1,echo_out,104,16,0.57,0.685,2, very bad transtition and song choice
+1912589,1204669,edm into pop,2,echo_out,96,16,0.57,0.684,3, a little better
+1912589,1204669,edm into pop,3,filter_drop,104,16,0.57,0.670,2,
+1912589,1204669,edm into pop,4,filter_drop,96,16,0.57,0.669,3,
+1912589,1204669,edm into pop,5,cut,104,16,0.57,0.600,3,

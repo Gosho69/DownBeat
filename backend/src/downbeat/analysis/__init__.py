@@ -22,8 +22,9 @@ from downbeat.analysis.loudness import measure_loudness
 from downbeat.analysis.preview import preview_start
 from downbeat.analysis.sections import Section, find_sections
 from downbeat.analysis.stems import separate
+from downbeat.analysis.timbre import measure_timbre
 
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 MIN_AGREEMENT = 0.7  # below this the bar starts are a guess (3/4 time, unclear downbeats)
 
 
@@ -49,6 +50,7 @@ class Analysis:
     phrases: list[float]
     sections: list[Section] = field(default_factory=list)
     bar_levels: list[list[float]] = field(default_factory=list)  # per bar, see bars.COLUMNS
+    timbre: list[float] = field(default_factory=list)  # see timbre.py
     preview_start_s: float = 0.0
     timings_s: dict[str, float] = field(default_factory=dict)
     analysis_version: int = ANALYSIS_VERSION
@@ -87,6 +89,7 @@ def analyse(
     stems = timed("stems", separate, audio.samples, audio.sr, device)
     sections = timed("sections", find_sections, stems, audio.sr, grid.bars, audio.duration)
     levels = timed("bars", measure_bars, audio.samples, stems, audio.sr, grid.bars, loudness.lufs)
+    timbre = timed("timbre", measure_timbre, mono, audio.sr)
     for s in sections:
         s.start_s, s.end_s = round(s.start_s, 3), round(s.end_s, 3)
 
@@ -114,6 +117,7 @@ def analyse(
         phrases=ms(grid.phrases),
         sections=sections,
         bar_levels=[[round(float(v), 1) for v in row] for row in levels],
+        timbre=[round(float(v), 2) for v in timbre],
         preview_start_s=round(preview_start(sections, levels, grid.bars, audio.duration), 3),
         timings_s=timings,
     )

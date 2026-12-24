@@ -67,6 +67,17 @@ Mobile app:
 make dev-mobile   # scan the QR code with Expo Go
 ```
 
+## Mix two tracks
+
+```bash
+cd backend
+uv run downbeat mix ~/Music/a.mp3 ~/Music/b.mp3
+```
+
+This analyses both tracks and writes five mixes to `data/mixes/`, each as an MP3 with a text
+file that explains how to perform it on the DDJ-FLX4. It needs the packages from
+`make setup-ml`.
+
 ## Test and lint
 
 ```bash
