@@ -48,7 +48,8 @@ OTHER_SECTION = 0.3
 UNKNOWN_SECTION = 0.5
 ENDS_INSIDE = 0.6  # share of the score left if a blend ends inside a section or in B's intro
 # One bad flaw spoils a mix, so it must not win with its other terms: under SERIOUS in vocals
-# or energy (three bars of two singers, or a hole of over 8 dB) the mix keeps half its score.
+# or energy (three bars of two singers, a hole of over 8 dB, or B without its bass or drums
+# after the mix) the mix keeps half its score.
 SERIOUS = 0.3
 
 # Long blends suit electronic music and shorter ones songs with vocals. The first listening
@@ -66,7 +67,8 @@ VOCAL_GENRES = ("pop", "hiphop", "rnb", "latin")
 
 VOCAL_CLASH_LIMIT = 4  # bars of two singers at once that score 0
 ENERGY_LIMIT = 12.0  # dB jump in level that scores 0
-DRUMS_HEARD_DB = -12.0  # drums louder than this against the full mix set the beat
+HEARD_DB = -12.0  # drums or bass louder than this against the full mix carry the beat
+MISSING_DB = 10.0  # 10 dB less sounds about half as loud, so B sounds thin
 
 
 def key_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[float, str]:
@@ -173,6 +175,24 @@ def blend_levels(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> np.nda
     return 10 * np.log10(np.maximum(power, 1e-10))
 
 
+def missing_groove(b: Analysis, first: int) -> tuple[float, str]:
+    """How many dB B's bass or drums are under their usual level in the phrase from this bar.
+
+    0 if both are there. Medians, so a break of up to three bars doesn't count.
+    """
+    levels = np.array(b.bar_levels)
+    usual = np.median(levels, axis=0)
+    now = np.median(levels[first : first + BARS_PER_PHRASE], axis=0)
+    usual_total = np.median(total_level(levels))
+    missing = {}
+    for name, column in (("bass", COLUMNS.index("low")), ("drums", COLUMNS.index("drums"))):
+        less = usual[column] - now[column]
+        # A song that never had bass or drums can't lose them.
+        if usual[column] - usual_total > HEARD_DB and less >= MISSING_DB:
+            missing[name] = less
+    return max(missing.values(), default=0.0), " and ".join(missing)
+
+
 def energy_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[float, str]:
     phrase = np.arange(BARS_PER_PHRASE)
     before = level(a, c.exit_bar - 1 - phrase).mean()
@@ -193,8 +213,13 @@ def energy_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[f
             left = max(left, no_bass_level(b, c.entry_bar - 1))
         hole = min(0.0, left - before)
 
-    score = max(0.0, 1 - max(abs(jump), abs(hole)) / ENERGY_LIMIT)
-    if abs(hole) > max(abs(jump), 3):
+    # With A gone, nothing covers for B if its own bass or drums are out.
+    missing, parts = missing_groove(b, b_end)
+
+    score = max(0.0, 1 - max(abs(jump), abs(hole), missing) / ENERGY_LIMIT)
+    if missing > max(abs(jump), abs(hole)):
+        text = f"B has much less {parts} than usual right after the mix."
+    elif abs(hole) > max(abs(jump), 3):
         text = f"The music gets {abs(hole):.0f} dB quieter during the mix."
     elif abs(jump) <= 3:
         text = "The energy stays about the same."
@@ -205,7 +230,7 @@ def energy_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[f
 
 def drums_heard(track: Analysis, bars: np.ndarray) -> np.ndarray:
     levels = np.array(track.bar_levels)[bars]
-    return levels[:, COLUMNS.index("drums")] - total_level(levels) > DRUMS_HEARD_DB
+    return levels[:, COLUMNS.index("drums")] - total_level(levels) > HEARD_DB
 
 
 def build_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[float, str]:
