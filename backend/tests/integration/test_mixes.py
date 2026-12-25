@@ -2,9 +2,7 @@ import json
 import shutil
 from pathlib import Path
 
-import numpy as np
 import pytest
-import soundfile as sf
 from fastapi.responses import FileResponse
 
 from downbeat.analysis import AudioError, save
@@ -12,41 +10,13 @@ from downbeat.api import auth, mixes, tracks
 from downbeat.api.main import app
 from downbeat.api.mixes import read_analysis
 from downbeat.core.files import analysis_path
-from downbeat.db.models import Mix, Track, User
+from downbeat.db.models import Mix, Track
 from downbeat.db.session import get_db
 from downbeat.worker import jobs
 from downbeat.worker import queue as queue_module
 from downbeat.worker.queue import enqueue_mix
 
 pytestmark = pytest.mark.integration
-
-SR = 44100
-
-
-@pytest.fixture
-def add_track(sessions, data_dir, track):
-    """Puts an analysed track with real sound into the library, or gives it to a user."""
-
-    def add(title, owner=None, bars=24, status="ready", **analysis):
-        audio = f"audio/{title}.wav"
-        result = track(song=[("verse", bars)], file="/old/place.wav", **{"bpm": 160.0} | analysis)
-        t = np.arange(int(result.duration_s * SR)) / SR
-        (data_dir / "audio").mkdir(exist_ok=True)
-        sf.write(data_dir / audio, 0.2 * np.sin(2 * np.pi * 220 * t), SR)
-        with sessions() as session:
-            owner_id = None
-            if owner:
-                email = f"{owner}@tests.example.com"
-                owner_id = session.query(User.id).filter_by(email=email).scalar()
-            row = Track(
-                title=title, source="upload", audio_path=audio, status=status, owner_id=owner_id
-            )
-            session.add(row)
-            session.commit()
-            save(result, analysis_path(row.id))
-            return row.id
-
-    return add
 
 
 def ask(client, a, b):

@@ -16,6 +16,12 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Genre = Literal["edm", "pop", "hiphop", "rnb", "latin"]
 
 TrackStatus = Literal["queued", "analysing", "ready", "failed"]
+SetStatus = Literal["draft", "queued", "rendering", "ready", "failed"]
+
+# Spaces around the name are removed before the length is checked.
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL)
+]
 
 
 class RegisterIn(BaseModel):
@@ -98,11 +104,7 @@ class SwipeIn(BaseModel):
 
 
 class CrateIn(BaseModel):
-    # Spaces around the name are removed before the length is checked.
-    name: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL),
-    ]
+    name: Name
 
 
 class CrateOut(BaseModel):
@@ -176,3 +178,78 @@ class MixOut(MixSummaryOut):
 
     problems: list[str] | None
     plans: list[PlanOut] | None
+
+
+MAX_SET_TRACKS = 10
+
+
+def all_different(ids: list[int]) -> list[int]:
+    if len(set(ids)) < len(ids):
+        raise ValueError("A song can be in a set only once")
+    return ids
+
+
+class SetIn(BaseModel):
+    name: Name
+
+
+class SetTracksIn(BaseModel):
+    """All songs of the set in their new order."""
+
+    track_ids: Annotated[
+        list[Annotated[int, Field(ge=1, le=MAX_ID)]],
+        Field(max_length=MAX_SET_TRACKS),
+        AfterValidator(all_different),
+    ]
+
+
+class ChoiceIn(BaseModel):
+    number: int | None = Field(ge=1, le=5)  # 1 is the first plan of the mix, null = automatic
+
+
+class SetSummaryOut(BaseModel):
+    id: int
+    name: str
+    status: SetStatus  # of the full mix
+    error: str | None
+    duration_s: float | None
+    created_at: datetime
+    n_tracks: int
+
+
+class SetTrackOut(BaseModel):
+    track: TrackOut
+    start_s: float | None  # when the song is first heard in the full mix
+
+
+class OptionOut(BaseModel):
+    """One of the five plans of a transition. GET /mixes/{id} has the rest of it."""
+
+    number: int
+    name: str
+    technique: str
+    difficulty: str
+    score: float
+    scored_by: str
+    exit_bar: int
+    entry_bar: int
+    length_bars: int
+    fits: bool  # can be picked together with the user's other picks
+
+
+class TransitionOut(BaseModel):
+    mix_id: int | None
+    status: Literal["missing", "queued", "mixing", "ready", "failed"]
+    error: str | None
+    problems: list[str]  # why the songs don't fit
+    choice: int | None  # number of the option in effect, null until all transitions are ready
+    picked: bool  # by the user, not automatic
+    options: list[OptionOut]
+
+
+class SetOut(SetSummaryOut):
+    """transitions[i] leads from tracks[i] into tracks[i + 1]."""
+
+    tracks: list[SetTrackOut]
+    transitions: list[TransitionOut]
+    problem: str | None  # why no combination of options works

@@ -5,21 +5,25 @@ on the development database. Files go to a temporary folder and jobs go to a sep
 which run_jobs() empties with a real RQ worker.
 """
 
+import numpy as np
 import pytest
+import soundfile as sf
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 from rq import Queue, SimpleWorker
 from sqlalchemy.orm import sessionmaker
 
-from downbeat.analysis import Analysis
+from downbeat.analysis import Analysis, save
 from downbeat.api.main import app
+from downbeat.core.files import analysis_path
 from downbeat.core.settings import settings
-from downbeat.db.models import User
+from downbeat.db.models import Track, User
 from downbeat.db.session import engine, get_db
 from downbeat.worker import jobs
 from downbeat.worker import queue as queue_module
 
 PASSWORD = "correct horse"
+SR = 44100
 
 
 @pytest.fixture
@@ -110,12 +114,40 @@ def api(sessions, data_dir, run_jobs, monkeypatch):
 
 
 @pytest.fixture
+def add_track(sessions, data_dir, track):
+    """Puts an analysed track with real sound into the library, or gives it to a user."""
+
+    def add(title, owner=None, bars=24, status="ready", **analysis):
+        audio = f"audio/{title}.wav"
+        result = track(song=[("verse", bars)], file="/old/place.wav", **{"bpm": 160.0} | analysis)
+        t = np.arange(int(result.duration_s * SR)) / SR
+        (data_dir / "audio").mkdir(exist_ok=True)
+        sf.write(data_dir / audio, 0.2 * np.sin(2 * np.pi * 220 * t), SR)
+        with sessions() as session:
+            owner_id = None
+            if owner:
+                owner_id = session.query(User.id).filter_by(email=email(owner)).scalar()
+            row = Track(
+                title=title, source="upload", audio_path=audio, status=status, owner_id=owner_id,
+                **jobs.columns(result),
+            )  # fmt: skip
+            session.add(row)
+            session.commit()
+            save(result, analysis_path(row.id))
+            return row.id
+
+    return add
+
+
+@pytest.fixture
 def redis_down(monkeypatch):
     def fail(row_id):
         raise RedisConnectionError("down")
 
     monkeypatch.setattr("downbeat.api.tracks.enqueue_analysis", fail)
     monkeypatch.setattr("downbeat.api.mixes.enqueue_mix", fail)
+    monkeypatch.setattr("downbeat.api.sets.enqueue_mix", fail)
+    monkeypatch.setattr("downbeat.api.sets.enqueue_set", fail)
     monkeypatch.setattr("downbeat.api.admin.enqueue_analysis", fail)
 
 

@@ -279,6 +279,155 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/sets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Sets
+     * @description The user's own sets, newest first.
+     */
+    get: operations['list_sets_sets_get'];
+    put?: never;
+    /** Create Set */
+    post: operations['create_set_sets_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sets/{set_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Set
+     * @description The songs, the transitions between them and the state of the full mix.
+     */
+    get: operations['get_set_sets__set_id__get'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Set
+     * @description Delete a set and its full mix. The five mixes of every transition stay in GET /mixes.
+     */
+    delete: operations['delete_set_sets__set_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Rename Set
+     * @description The name isn't part of the full mix, so this works at any time.
+     */
+    patch: operations['rename_set_sets__set_id__patch'];
+    trace?: never;
+  };
+  '/sets/{set_id}/tracks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Tracks
+     * @description Replace the songs and their order. Songs that stay neighbours keep their transition.
+     */
+    put: operations['put_tracks_sets__set_id__tracks_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sets/{set_id}/mixes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make Mixes
+     * @description Queue the transitions that are missing or failed. Poll GET /sets/{id} for the status.
+     */
+    post: operations['make_mixes_sets__set_id__mixes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sets/{set_id}/choices/{position}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Choice
+     * @description Pick a plan for one transition. 1 is the transition from the first to the second song.
+     */
+    put: operations['put_choice_sets__set_id__choices__position__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sets/{set_id}/render': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Render Set
+     * @description Queue the full mix. Poll GET /sets/{id} for the status.
+     */
+    post: operations['render_set_sets__set_id__render_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sets/{set_id}/audio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Set Audio
+     * @description The full mix as an MP3.
+     */
+    get: operations['get_set_audio_sets__set_id__audio_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/discover': {
     parameters: {
       query?: never;
@@ -499,6 +648,11 @@ export interface components {
       /** Bar Levels */
       bar_levels: number[][];
     };
+    /** ChoiceIn */
+    ChoiceIn: {
+      /** Number */
+      number: number | null;
+    };
     /** CrateIn */
     CrateIn: {
       /** Name */
@@ -597,6 +751,32 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * OptionOut
+     * @description One of the five plans of a transition. GET /mixes/{id} has the rest of it.
+     */
+    OptionOut: {
+      /** Number */
+      number: number;
+      /** Name */
+      name: string;
+      /** Technique */
+      technique: string;
+      /** Difficulty */
+      difficulty: string;
+      /** Score */
+      score: number;
+      /** Scored By */
+      scored_by: string;
+      /** Exit Bar */
+      exit_bar: number;
+      /** Entry Bar */
+      entry_bar: number;
+      /** Length Bars */
+      length_bars: number;
+      /** Fits */
+      fits: boolean;
+    };
     /** PlanOut */
     PlanOut: {
       /** Technique */
@@ -683,6 +863,80 @@ export interface components {
       /** N Bars */
       n_bars: number;
     };
+    /** SetIn */
+    SetIn: {
+      /** Name */
+      name: string;
+    };
+    /**
+     * SetOut
+     * @description transitions[i] leads from tracks[i] into tracks[i + 1].
+     */
+    SetOut: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'draft' | 'queued' | 'rendering' | 'ready' | 'failed';
+      /** Error */
+      error: string | null;
+      /** Duration S */
+      duration_s: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** N Tracks */
+      n_tracks: number;
+      /** Tracks */
+      tracks: components['schemas']['SetTrackOut'][];
+      /** Transitions */
+      transitions: components['schemas']['TransitionOut'][];
+      /** Problem */
+      problem: string | null;
+    };
+    /** SetSummaryOut */
+    SetSummaryOut: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'draft' | 'queued' | 'rendering' | 'ready' | 'failed';
+      /** Error */
+      error: string | null;
+      /** Duration S */
+      duration_s: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** N Tracks */
+      n_tracks: number;
+    };
+    /** SetTrackOut */
+    SetTrackOut: {
+      track: components['schemas']['TrackOut'];
+      /** Start S */
+      start_s: number | null;
+    };
+    /**
+     * SetTracksIn
+     * @description All songs of the set in their new order.
+     */
+    SetTracksIn: {
+      /** Track Ids */
+      track_ids: number[];
+    };
     /** SwipeIn */
     SwipeIn: {
       /** Liked */
@@ -736,6 +990,26 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+    };
+    /** TransitionOut */
+    TransitionOut: {
+      /** Mix Id */
+      mix_id: number | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'missing' | 'queued' | 'mixing' | 'ready' | 'failed';
+      /** Error */
+      error: string | null;
+      /** Problems */
+      problems: string[];
+      /** Choice */
+      choice: number | null;
+      /** Picked */
+      picked: boolean;
+      /** Options */
+      options: components['schemas']['OptionOut'][];
     };
     /** UserOut */
     UserOut: {
@@ -1279,6 +1553,345 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MatchOut'][];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_sets_sets_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetSummaryOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_set_sets_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_set_sets__set_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_set_sets__set_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rename_set_sets__set_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_tracks_sets__set_id__tracks_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetTracksIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  make_mixes_sets__set_id__mixes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_choice_sets__set_id__choices__position__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+        position: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChoiceIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  render_set_sets__set_id__render_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_set_audio_sets__set_id__audio_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        set_id: number;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

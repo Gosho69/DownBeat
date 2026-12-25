@@ -1,20 +1,24 @@
-"""Background jobs. RQ calls these functions with the id of the track or the mix."""
+"""Background jobs. RQ calls these functions with the id of the track, mix or set."""
 
+from itertools import pairwise
 from pathlib import Path
 
 from sqlalchemy import select, update
 
 from downbeat.analysis import Analysis, AudioError, analyse, load, save
 from downbeat.analysis.preview import make_preview
-from downbeat.core.files import analysis_path, data_path, mix_folder, preview_path
-from downbeat.db.models import Mix, Track
+from downbeat.core.files import analysis_path, data_path, mix_folder, preview_path, set_path
+from downbeat.db.models import DjSet, Mix, SetTrack, Track
 from downbeat.db.session import SessionLocal
+from downbeat.db.sets import read_set
 from downbeat.mixing import MixError, MixPlan, build_variants
 from downbeat.mixing.fit import match_problems
+from downbeat.mixing.plan import Ramp, Reason
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
+from downbeat.render.full_mix import write_full_mix
 from downbeat.scorer.pick import pick_by_sound
-from downbeat.worker.queue import clear_queue, enqueue_analysis, enqueue_mix
+from downbeat.worker.queue import clear_queue, enqueue_analysis, enqueue_mix, enqueue_set
 
 
 def analyse_track(track_id: int) -> None:
@@ -67,11 +71,52 @@ def mix_tracks(mix_id: int) -> None:
         update_mix(mix_id, status="ready", error=None, problems=problems, plans=stored)
 
 
+def render_set(set_id: int) -> None:
+    """Render the full mix of a set. Clients see the progress in the status of the set."""
+    with SessionLocal() as db:
+        dj_set = db.get(DjSet, set_id)
+        if dj_set is None or dj_set.status != "queued":
+            return
+        content = read_set(db, set_id)
+        if content.choices is None:  # a track was deleted while the set was waiting
+            dj_set.status, dj_set.error = "failed", "A transition is missing."
+            db.commit()
+            return
+        tracks = [(t.id, data_path(t.audio_path), t.title) for t in content.tracks]
+        chosen = [mix.plans[n] for mix, n in zip(content.mixes, content.choices, strict=True)]
+        dj_set.status = "rendering"
+        db.commit()
+    try:
+        analyses = [load(analysis_path(track_id)) for track_id, _, _ in tracks]
+        for analysis, (_, path, _) in zip(analyses, tracks, strict=True):
+            analysis.file = str(path)
+        pairs = pairwise(analyses)
+        plans = [plan_from_json(p, a.file, b.file) for p, (a, b) in zip(chosen, pairs, strict=True)]
+        starts, duration = write_full_mix(analyses, plans, set_path(set_id))
+    except (AudioError, MixError) as e:
+        titles = {path: title for _, path, title in tracks}
+        update_set(set_id, status="failed", error=with_titles(e, titles))
+    except Exception:
+        update_set(set_id, status="failed", error="The full mix failed.")
+        raise
+    else:
+        start_of = {track_id: s for (track_id, _, _), s in zip(tracks, starts, strict=True)}
+        update_set(set_id, start_of, status="ready", error=None, duration_s=duration)
+
+
 def plan_json(plan: MixPlan) -> dict:
     """The plan as the app gets it: with the name of the technique, without our file paths."""
     fields = plan.to_dict()
     del fields["a"], fields["b"]
     return {"name": TECHNIQUES[plan.technique].name} | fields
+
+
+def plan_from_json(stored: dict, a: str, b: str) -> MixPlan:
+    """The opposite of plan_json: a plan from the database, for the renderer."""
+    fields = {key: value for key, value in stored.items() if key != "name"}
+    fields["ramps"] = [Ramp(**r) for r in stored["ramps"]]
+    fields["reasons"] = [Reason(**r) for r in stored["reasons"]]
+    return MixPlan(a=a, b=b, **fields)
 
 
 def with_titles(error: Exception, titles: dict[Path, str]) -> str:
@@ -107,8 +152,18 @@ def update_mix(mix_id: int, **values) -> None:
         db.commit()
 
 
+def update_set(set_id: int, start_of: dict[int, float] | None = None, **values) -> None:
+    """`start_of` has the second at which each track starts, by the id of the track."""
+    with SessionLocal() as db:
+        db.execute(update(DjSet).where(DjSet.id == set_id).values(**values))
+        for track_id, start_s in (start_of or {}).items():
+            row = SetTrack.set_id == set_id, SetTrack.track_id == track_id
+            db.execute(update(SetTrack).where(*row).values(start_s=start_s))
+        db.commit()
+
+
 def fail_interrupted() -> None:
-    """Mark tracks and mixes that a stopped worker left half done.
+    """Mark tracks, mixes and sets that a stopped worker left half done.
 
     Runs when the worker starts. There is only one worker, so no other job is running then.
     """
@@ -123,18 +178,24 @@ def fail_interrupted() -> None:
             .where(Mix.status == "mixing")
             .values(status="failed", error="The mix was interrupted.")
         )
+        db.execute(
+            update(DjSet)
+            .where(DjSet.status == "rendering")
+            .values(status="failed", error="The full mix was interrupted.")
+        )
         db.commit()
 
 
 def queue_waiting() -> None:
-    """Queue all waiting tracks and mixes again, because Redis may have lost their jobs.
+    """Queue all waiting tracks, mixes and sets again, because Redis may have lost their jobs.
 
     Runs when the worker starts. The queue is emptied before we read the database, so nothing
     is done twice, and a job that the API adds in between is not lost.
     """
     clear_queue()
     with SessionLocal() as db:
-        for table, enqueue in ((Track, enqueue_analysis), (Mix, enqueue_mix)):
+        tables = (Track, enqueue_analysis), (Mix, enqueue_mix), (DjSet, enqueue_set)
+        for table, enqueue in tables:
             waiting = select(table.id).where(table.status == "queued").order_by(table.id)
             for row_id in db.scalars(waiting):
                 enqueue(row_id)
