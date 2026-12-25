@@ -1,0 +1,101 @@
+// The data the screens read, with the name TanStack Query keeps it under.
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type Query,
+  type QueryClient,
+} from '@tanstack/react-query';
+import type { Analysis, Match, Track, User } from '@downbeat/shared';
+import { api, ApiError, getJson } from './api';
+import { measureBands } from './waveform';
+
+const PAGE = 50;
+const POLL_MS = 2000;
+
+/** The logged-in user, or null for a guest. The shell sends guests to the login page. */
+export const meQuery = queryOptions({
+  queryKey: ['me'],
+  queryFn: async ({ client }): Promise<User | null> => {
+    try {
+      const user = await getJson<User>('/auth/me');
+      const before = client.getQueryData<User | null>(['me']);
+      // Someone else logged in in another tab. Start again, so that no song of the last user stays.
+      if (before && before.id !== user.id) window.location.reload();
+      return user;
+    } catch (error) {
+      if (isGuestError(error)) return null;
+      throw error;
+    }
+  },
+  staleTime: Infinity,
+  refetchOnWindowFocus: 'always', // someone may have logged out or in again in another tab
+});
+
+export function isGuestError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
+/** When any request finds out that the session is over, the shell should know. */
+export function endSession(client: QueryClient) {
+  client.setQueryData(meQuery.queryKey, null);
+}
+
+export const tracksQuery = (search: string, mine: boolean) =>
+  infiniteQueryOptions({
+    queryKey: ['tracks', search, mine],
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: String(PAGE), offset: String(pageParam) });
+      if (search) query.set('q', search);
+      if (mine) query.set('mine', 'true');
+      return getJson<Track[]>(`/tracks?${query}`);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length === PAGE ? pages.length * PAGE : undefined,
+  });
+
+export function isUnfinished(track: Track): boolean {
+  return track.status === 'queued' || track.status === 'analysing';
+}
+
+/** One track. Asked again every 2 seconds for as long as its analysis is not finished. */
+export const trackQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['track', id],
+    queryFn: () => getJson<Track>(`/tracks/${id}`),
+    refetchInterval: (query: Query<Track>) =>
+      query.state.data && isUnfinished(query.state.data) ? POLL_MS : false,
+  });
+
+export const analysisQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['analysis', id],
+    queryFn: () => getJson<Analysis>(`/tracks/${id}/analysis`),
+    staleTime: Infinity, // an analysis doesn't change
+  });
+
+export const matchesQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['matches', id],
+    queryFn: () => getJson<Match[]>(`/tracks/${id}/matches?limit=6`),
+  });
+
+/** The whole song, used for both the player and the waveform, so it is downloaded once. */
+export const soundQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['sound', id],
+    // The signal stops the download when the page closes.
+    queryFn: async ({ signal }) => (await api(`/tracks/${id}/audio`, { signal })).blob(),
+    staleTime: Infinity,
+    gcTime: 0, // up to 50 MB, so it is dropped when the page closes
+  });
+
+export const bandsQuery = (id: number, sound: Blob | undefined) =>
+  queryOptions({
+    queryKey: ['bands', id],
+    queryFn: () => measureBands(sound!),
+    enabled: sound !== undefined,
+    staleTime: Infinity,
+    gcTime: 0, // this query holds on to the sound, so it has to go with it
+    retry: false, // a format that the browser can't read stays unreadable
+  });

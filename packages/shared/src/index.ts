@@ -1,8 +1,14 @@
-// Types shared by the web and mobile apps.
-// From week 6 on, API types are generated from FastAPI's /openapi.json with
-// openapi-typescript into src/api.ts. Until then this holds hand-written types.
+// Types shared by the web and mobile apps. api.ts is generated from FastAPI by `make api-types`.
+// This file gives the ones we use short names.
+import type { components, operations } from './api';
 
-export type HealthResponse = {
-  status: 'ok';
-  version: string;
-};
+type Schemas = components['schemas'];
+
+export type User = Schemas['UserOut'];
+export type Track = Schemas['TrackOut'];
+export type Section = Schemas['SectionOut'];
+export type Analysis = Schemas['AnalysisOut'];
+export type Match = Schemas['MatchOut'];
+export type Genre = NonNullable<
+  NonNullable<operations['upload_track_tracks_post']['parameters']['query']>['genre']
+>;
