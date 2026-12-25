@@ -84,7 +84,7 @@ def match_problems(a: Analysis, b: Analysis) -> list[str]:
     problems = []
     tempo = match_tempo(a, b)
     if not tempo.matched:
-        problems.append(tempo.problem.replace("The tempo", "the tempo").replace("It is", "it is"))
+        problems.append(tempo.problem[0].lower() + tempo.problem[1:])
     if camelot_distance(a.camelot, b.camelot) > MAX_KEY_STEPS:
         problems.append(f"the keys {a.camelot} and {b.camelot} are too far apart")
     fit = song_fit(a, b)

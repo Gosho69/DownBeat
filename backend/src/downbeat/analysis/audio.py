@@ -1,4 +1,4 @@
-"""Decode any audio file to 44.1 kHz stereo with ffmpeg.
+"""Decode any audio file to 44.1 kHz stereo with ffmpeg, and write MP3s.
 
 Everything goes through this one decoder. Different MP3 decoders start the audio a few
 milliseconds apart, so using one decoder everywhere keeps beat times consistent between
@@ -47,13 +47,17 @@ def decode(path: Path | str) -> Audio:
 
     # Raw 32-bit float samples, two interleaved channels, straight into memory. The length
     # in the file header can be wrong, so ffmpeg stops just after the limit (-t) and we
-    # check the length we really got.
+    # check the length we really got. -t believes the timestamps in the file, and a small file
+    # with false ones can grow to many GB, so -fs also limits the bytes. In its own session ffmpeg
+    # doesn't get the Ctrl+C that stops the worker, so the worker can finish the track first.
+    limit_s = MAX_SECONDS + 1
     try:
         result = subprocess.run(
             ["ffmpeg", "-nostdin", "-v", "error",
              "-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", str(path),
-             "-t", str(MAX_SECONDS + 1), "-vn", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
-            capture_output=True, timeout=TIMEOUT_S,
+             "-t", str(limit_s), "-fs", str(limit_s * SR * 8),
+             "-vn", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
+            capture_output=True, timeout=TIMEOUT_S, start_new_session=True,
         )  # fmt: skip
     except FileNotFoundError:
         raise RuntimeError("ffmpeg is not installed (brew install ffmpeg)") from None
@@ -70,3 +74,15 @@ def decode(path: Path | str) -> Audio:
     if not np.isfinite(audio.mono).all():
         raise AudioError(f"the sound is damaged: {path.name}")
     return audio
+
+
+def write_mp3(samples: np.ndarray, sr: int, path: Path, bitrate: str = "192k") -> None:
+    channels = 1 if samples.ndim == 1 else samples.shape[1]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.mp3")  # rename at the end, so there is never half a file
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr),
+         "-ac", str(channels), "-i", "pipe:0", "-b:a", bitrate, str(tmp)],
+        input=samples.astype(np.float32).tobytes(), check=True, start_new_session=True,
+    )  # fmt: skip
+    tmp.replace(path)

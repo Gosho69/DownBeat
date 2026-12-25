@@ -1,3 +1,5 @@
+import subprocess
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -60,6 +62,29 @@ def test_length_limit_does_not_trust_the_file_header(tmp_path, monkeypatch):
     monkeypatch.setattr(audio_module, "MAX_SECONDS", 3)
     with pytest.raises(AudioError, match="longer than"):
         decode(path)
+
+
+def test_length_limit_does_not_trust_the_timestamps(tmp_path, monkeypatch):
+    write_sine(tmp_path / "sine.wav", seconds=60)
+    path = tmp_path / "zero.mkv"
+    # Every packet says that it starts at 0:00, so ffmpeg never reaches the -t limit.
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", tmp_path / "sine.wav", "-bsf:a", "setts=ts=0", path],
+        check=True,
+    )
+    sizes = []
+    run = subprocess.run
+
+    def measured(*args, **kwargs):
+        result = run(*args, **kwargs)
+        sizes.append(len(result.stdout))
+        return result
+
+    monkeypatch.setattr(audio_module.subprocess, "run", measured)
+    monkeypatch.setattr(audio_module, "MAX_SECONDS", 3)
+    with pytest.raises(AudioError, match="longer than"):
+        decode(path)
+    assert sizes[0] < 5 * SR * 8  # not the whole minute
 
 
 def test_rejects_playlists_that_point_to_other_files(tmp_path):
