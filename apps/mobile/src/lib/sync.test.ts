@@ -322,6 +322,60 @@ test('a refused action is dropped and the next ones are sent', async () => {
   expect(topCard()).toEqual(SONGS[2]);
 });
 
+describe('a refused change', () => {
+  let alert: jest.SpyInstance;
+  beforeEach(async () => {
+    alert = jest.spyOn(jest.requireActual('react-native').Alert, 'alert').mockImplementation();
+    await phone.sync();
+  });
+
+  test('that loses something is told once, with the first reason', async () => {
+    network = offline;
+    phone.act(keep(0), keep(1), { type: 'saveCrate', crateId: 'a', name: 'Warm-up' });
+    phone.act({ type: 'addToCrate', crateId: 'a', track: SONGS[0] });
+    phone.act({ type: 'addToCrate', crateId: 'a', track: SONGS[1] });
+    await phone.sync();
+    network = (deliver) => {
+      const reply = deliver();
+      if (sent.at(-1) !== 'PUT /crates/a') return reply;
+      server.handle('DELETE', '/crates/a');
+      return { status: 409, body: { detail: 'You can have at most 50 crates' } };
+    };
+    await phone.sync();
+    expect(view().unsent).toBe(0);
+    expect(inbox()).toEqual([0, 1]); // as the message says
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(
+      'Not everything was saved',
+      expect.stringContaining('You can have at most 50 crates'),
+    );
+    await phone.sync();
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  test('is told also when the network goes away right after it', async () => {
+    network = (deliver) => {
+      const reply = deliver();
+      network = offline;
+      return reply;
+    };
+    phone.act({ type: 'addToCrate', crateId: 'gone', track: SONGS[0] });
+    await phone.sync();
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  test('is not told when nothing is lost', async () => {
+    network = (deliver) => {
+      deliver();
+      return { status: 404, body: { detail: 'Track not found' } };
+    };
+    phone.act({ type: 'skip', track: SONGS[0] });
+    await phone.sync();
+    expect(sent).toEqual(['PUT /swipes/0']);
+    expect(alert).not.toHaveBeenCalled();
+  });
+});
+
 test.each([429, 503])('after a %i the action is kept and sent again', async (status) => {
   network = () => ({ status, body: { detail: 'Try again later' } });
   phone.act(keep(0));
@@ -361,7 +415,10 @@ test('when the phone is full, a change is not made and the user hears of it', as
 });
 
 test('when the phone is full, a sync ends, and the next one makes up for it', async () => {
+  network = offline;
   await phone.sync();
+  expect(view().offline).toBe(true);
+  network = online;
   const log = jest.spyOn(console, 'error').mockImplementation();
   phone.act(keep(0));
   const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
@@ -369,6 +426,7 @@ test('when the phone is full, a sync ends, and the next one makes up for it', as
   });
   await phone.sync();
   expect(view().unsent).toBe(1); // the server has it, but the phone could not write that down
+  expect(view().offline).toBe(false); // because the server did answer
   expect(log).toHaveBeenCalled();
   full.mockRestore();
   log.mockRestore();
@@ -394,6 +452,7 @@ test('when the login ends, the changes wait for the same user and nobody else', 
   phone.act(keep(0));
   await phone.sync();
   expect(session.getSession()).toBeNull();
+  expect(session.hasEnded()).toBe(true); // the login page says why it is there
   network = online;
 
   session.setSession(login(OTHER_USER));
@@ -405,6 +464,8 @@ test('when the login ends, the changes wait for the same user and nobody else', 
   expect(view().unsent).toBe(1);
   await phone.sync();
   expect(sent).toEqual(['PUT /swipes/0']);
+  phone.logOut();
+  expect(session.hasEnded()).toBe(false);
 });
 
 test('logging out during a sync deletes everything, and the late answer changes nothing', async () => {

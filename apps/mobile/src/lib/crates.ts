@@ -5,7 +5,7 @@ import { act } from './sync';
 import { colors } from './theme';
 
 // The limits of backend/src/downbeat/api/crates.py and schemas.py. We check them first, because a
-// change that the server refuses just disappears from the phone.
+// change that the server refuses later is undone, and the user has to do it again.
 const MAX_CRATES = 50;
 const MAX_TRACKS = 200;
 const MAX_NAME = 60;

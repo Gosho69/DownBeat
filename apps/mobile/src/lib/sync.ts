@@ -163,17 +163,21 @@ async function run() {
 async function syncOnce() {
   const mine = current();
   if (!mine) return;
+  let lost: string | undefined; // why the server refused a change that the user made
   try {
     while (mine.outbox.length > 0) {
       const [first] = mine.outbox;
-      const refused = await deliver(first.action);
+      const refusal = await deliver(first.action);
       if (current() !== mine) return; // logged out while we waited: touch nothing
-      mine.snapshot = refused
+      mine.snapshot = refusal
         ? withoutCard(mine.snapshot, first.action)
         : applyAction(mine.snapshot, first.action);
       saveSnapshot(mine.userId, mine.snapshot, first);
       mine.outbox = mine.outbox.slice(1);
-      if (refused) {
+      if (refusal) {
+        // A skipped song that is gone is no loss. Of many refusals the first one is the cause: when
+        // a new crate is refused, its songs are refused too.
+        if (first.action.type !== 'skip') lost ??= refusal.message;
         changed(mine);
       } else {
         // It only went from the outbox into the snapshot, so the screens show the same as before.
@@ -202,22 +206,36 @@ async function syncOnce() {
   } catch (error) {
     // With a 401 the server did answer. The user has to log in again, and everything stays here.
     if (error instanceof ApiError) mine.offline = error.status !== 401;
-    // The phone can't save, for example because it is full. An action that was sent but is still in
-    // the outbox is sent once more by the next sync, which does no harm.
-    else console.error(error);
+    else {
+      // The server did answer, but the phone can't save, for example because it is full. An action
+      // that was sent but is still in the outbox is sent once more by the next sync, which does no
+      // harm.
+      mine.offline = false;
+      console.error(error);
+    }
   }
   changed(mine);
+  if (lost) {
+    Alert.alert(
+      'Not everything was saved',
+      `The server says “${lost}”. Perhaps you changed your crates on another phone. A song that ` +
+        'didn’t get into its crate waits in Organise.',
+    );
+  }
 }
 
-/** Send one action. True if the server refuses it for good. Throws if it has to be sent again. */
-async function deliver(action: Action): Promise<boolean> {
+/**
+ * Send one action. Returns an error if the server refuses it for good.
+ * Throws if it has to be sent again.
+ */
+async function deliver(action: Action): Promise<ApiError | null> {
   const { path, ...options } = requestFor(action);
   try {
     await api(path, options);
-    return false;
+    return null;
   } catch (error) {
     const { status } = error as ApiError;
-    if (status >= 400 && status < 500 && status !== 401 && status !== 429) return true;
+    if (status >= 400 && status < 500 && status !== 401 && status !== 429) return error as ApiError;
     throw error;
   }
 }
