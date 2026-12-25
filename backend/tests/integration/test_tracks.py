@@ -50,6 +50,17 @@ def test_upload_is_stored_and_analysed(api, analysed, data_dir, run_jobs):
     assert (part.status_code, part.content) == (206, b"some")
 
 
+def test_upload_gets_a_preview_and_keeps_its_genre(api, run_jobs):
+    client = api("ana")
+    track_id = upload(client, genre="latin").json()["id"]
+    assert client.get(f"/tracks/{track_id}/preview").status_code == 409
+    run_jobs()
+    assert client.get(f"/tracks/{track_id}/preview").content == b"a preview"
+    assert client.get(f"/tracks/{track_id}").json()["genre"] == "latin"
+    assert client.get(f"/tracks/{track_id}/analysis").json()["genre_group"] == "latin"
+    assert upload(client, genre="polka").status_code == 422
+
+
 def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
     monkeypatch.setattr(tracks, "MAX_BYTES", 1000)
     client = api("ana")
@@ -62,7 +73,7 @@ def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
 
 
 def test_file_that_is_not_audio_fails_with_a_reason(api, run_jobs, monkeypatch):
-    def refuse(path):
+    def refuse(path, genre_group):
         raise AudioError(f"not an audio file: {path.name}")
 
     monkeypatch.setattr(jobs, "analyse", refuse)
@@ -76,7 +87,7 @@ def test_file_that_is_not_audio_fails_with_a_reason(api, run_jobs, monkeypatch):
 
 
 def test_unexpected_error_marks_the_track_failed(api, run_jobs, monkeypatch):
-    def crash(path):
+    def crash(path, genre_group):
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(jobs, "analyse", crash)
@@ -98,16 +109,23 @@ def test_guests_can_only_log_in(api, data_dir):
     guest = api()
     assert upload(guest).status_code == 401
     assert not (data_dir / "uploads").exists()
-    for url in ["/tracks", "/tracks/1", "/tracks/1/analysis", "/tracks/1/audio", "/admin/jobs"]:
+    for url in [
+        "/tracks",
+        "/tracks/1",
+        "/tracks/1/analysis",
+        "/tracks/1/audio",
+        "/tracks/1/preview",
+    ]:
         assert guest.get(url).status_code == 401
+    assert guest.get("/admin/jobs").status_code == 401
     assert guest.post("/admin/tracks/1/reanalyse").status_code == 401
 
 
 def test_users_cannot_reach_each_others_tracks(api):
     track_id = upload(api("ana")).json()["id"]
     bob = api("bob")
-    for url in [f"/tracks/{track_id}", f"/tracks/{track_id}/analysis", f"/tracks/{track_id}/audio"]:
-        assert bob.get(url).status_code == 404
+    for part in ["", "/analysis", "/audio", "/preview"]:
+        assert bob.get(f"/tracks/{track_id}{part}").status_code == 404
     assert bob.get("/tracks").json() == []
     assert bob.get("/tracks/99999999999").status_code == 422  # too large for an id
 

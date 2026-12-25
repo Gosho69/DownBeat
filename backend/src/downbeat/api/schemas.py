@@ -8,6 +8,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 # Lower case, so Ana@mail.com and ana@mail.com are the same account.
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 
+# The genres whose usual tempo we know, see downbeat.analysis.beats.TEMPO_RANGES.
+Genre = Literal["edm", "pop", "hiphop", "rnb", "latin"]
+
 
 class RegisterIn(BaseModel):
     email: Email
@@ -46,6 +49,7 @@ class TrackOut(BaseModel):
     owner_id: int | None  # null for library tracks
     title: str
     artist: str | None
+    genre: str | None
     source: str
     license: str | None
     status: str
