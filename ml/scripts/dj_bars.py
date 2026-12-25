@@ -127,7 +127,9 @@ def main() -> None:
     started = time.monotonic()
     for n, row in enumerate(todo, 1):
         done[f"{row['mix']}/{row['position_a']}"] = measure(row, files[int(row["mix"])])
-        PLACES.write_text(json.dumps(done))
+        tmp = PLACES.with_suffix(".tmp")  # rename at the end, so there is never half a file
+        tmp.write_text(json.dumps(done))
+        tmp.replace(PLACES)
         left = (time.monotonic() - started) / n * (len(todo) - n) / 60
         print(f"[{n}/{len(todo)}] about {left:.0f} min left", flush=True)
 
