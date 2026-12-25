@@ -362,10 +362,10 @@ def test_blind_test_from_clips_to_result(blind):
     result = json.loads(blind_test.RESULT.read_text())
     assert (result["model"], result["rules"]) == (len(key), 0)
     assert result["places"]["different"] == len(key)
-    # The same test again gives the same result, but another test never replaces it.
+    # The same test again gives the same result, but another result never replaces it.
     blind_test.report()
     blind_test.write_csv(blind_test.sheet(), [row | {"better": "0"} for row in rows])
-    with pytest.raises(SystemExit, match="another test"):
+    with pytest.raises(SystemExit, match="another result"):
         blind_test.report()
     assert json.loads(blind_test.RESULT.read_text()) == result
 

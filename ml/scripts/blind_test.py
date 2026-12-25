@@ -177,7 +177,7 @@ def report() -> None:
     print(f"p = {p}: {verdict}. Before that: {describe(counts)}.")
     saved = result | {"p": p, "places": counts}
     if RESULT.exists() and json.loads(RESULT.read_text()) != saved:
-        raise SystemExit(f"Not saved: {RESULT.relative_to(ROOT)} has the result of another test.")
+        raise SystemExit(f"Not saved: {RESULT.relative_to(ROOT)} has another result.")
     RESULT.write_text(json.dumps(saved, indent=1) + "\n")
     print(f"Saved {RESULT.relative_to(ROOT)}")
 
