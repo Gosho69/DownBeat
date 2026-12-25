@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   asSentence,
+  deckId,
   formatTime,
   formatTimeLeft,
   licenceName,
   safeNext,
+  studioUrl,
   withFilter,
 } from './format.ts';
 
@@ -42,9 +44,19 @@ test('the filters also work without URLSearchParams.size, as in Safari 16', (t) 
   assert.equal(withFilter('', 'q', 'house'), '/library?q=house');
 });
 
+test('the songs of the studio are in its address', () => {
+  assert.equal(studioUrl(12, 34), '/studio?a=12&b=34');
+  assert.equal(studioUrl(null, 34), '/studio?b=34');
+  assert.equal(studioUrl(null, null), '/studio');
+  assert.equal(deckId('12'), 12);
+  for (const bad of [null, '', '0', '-1', '1.5', 'abc']) assert.equal(deckId(bad), null);
+});
+
 test('the login page only sends people to our own pages', () => {
   assert.equal(safeNext('/tracks/12'), '/tracks/12');
   assert.equal(safeNext('/library?q=house&mine=1'), '/library?q=house&mine=1');
+  assert.equal(safeNext('/studio?a=12&b=34'), '/studio?a=12&b=34');
+  assert.equal(safeNext('/studio/5'), '/studio/5');
   for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\\evil.com', '/login']) {
     assert.equal(safeNext(bad), '/library');
   }

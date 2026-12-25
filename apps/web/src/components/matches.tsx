@@ -2,7 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { studioUrl } from '@/lib/format';
 import { matchesQuery } from '@/lib/queries';
+import { buttonStyle } from './button';
 import { ErrorNote } from './error-note';
 
 /** Songs to play after this one, the best first. */
@@ -24,24 +26,35 @@ export function Matches({ trackId }: { trackId: number }) {
       )}
       <ol>
         {matches.data?.map(({ track }) => (
-          <li key={track.id} className="border-b border-rule last:border-0">
+          <li key={track.id} className="flex items-center border-b border-rule pr-3 last:border-0">
             <Link
               href={`/tracks/${track.id}`}
               prefetch={false}
-              className="grid min-h-17 grid-cols-[minmax(0,1fr)_3.75rem_2.5rem] items-center gap-x-4 px-5 py-2 -outline-offset-3 hover:bg-raised"
+              className="flex min-h-17 min-w-0 flex-1 items-center gap-x-4 py-2 pr-3 pl-5 -outline-offset-3 hover:bg-raised"
             >
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1">
                 <span className="block truncate text-title font-semibold">{track.title}</span>
                 {track.artist && <span className="block truncate text-muted">{track.artist}</span>}
               </span>
-              <span className="text-right font-mono text-data tabular-nums">
-                <span className="sr-only">BPM </span>
-                {track.bpm?.toFixed(1)}
+              {/* Under each other on a phone, to leave room for the title. */}
+              <span className="flex flex-col text-right font-mono text-data tabular-nums sm:flex-row sm:gap-x-4">
+                <span className="sm:w-15">
+                  <span className="sr-only">BPM </span>
+                  {track.bpm?.toFixed(1)}
+                </span>
+                <span className="sm:w-10">
+                  <span className="sr-only">Key </span>
+                  {track.key_camelot}
+                </span>
               </span>
-              <span className="text-right font-mono text-data">
-                <span className="sr-only">Key </span>
-                {track.key_camelot}
-              </span>
+            </Link>
+            <Link
+              href={studioUrl(trackId, track.id)}
+              prefetch={false}
+              aria-label={`Mix with ${track.title}`}
+              className={buttonStyle('secondary')}
+            >
+              Mix
             </Link>
           </li>
         ))}

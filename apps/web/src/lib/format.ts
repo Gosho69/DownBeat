@@ -43,7 +43,21 @@ export function withFilter(currentSearch: string, name: 'q' | 'mine', value: str
   return query ? `/library?${query}` : '/library';
 }
 
+/** The song id from the address of the studio, or null if there is none. */
+export function deckId(value: string | null): number | null {
+  return value && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+}
+
+/** The address of the studio with these songs on its decks. */
+export function studioUrl(a: number | null, b: number | null): string {
+  const params = new URLSearchParams();
+  if (a !== null) params.set('a', String(a));
+  if (b !== null) params.set('b', String(b));
+  const query = params.toString();
+  return query ? `/studio?${query}` : '/studio';
+}
+
 /** Where to go after login. Only our own pages, so a link can't send people to another site. */
 export function safeNext(next: string | null): string {
-  return next && /^\/(library|tracks)\b/.test(next) ? next : '/library';
+  return next && /^\/(library|tracks|studio)\b/.test(next) ? next : '/library';
 }
