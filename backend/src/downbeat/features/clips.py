@@ -20,10 +20,13 @@ SONG_S = 10.0  # the end of A before its exit, and the start of B from its entry
 LEVEL = 10 ** (-23 / 20)  # RMS of every clip
 
 
+def at_level(clip: np.ndarray) -> np.ndarray:
+    return (clip * LEVEL / max(np.sqrt(np.mean(clip**2)), 1e-9)).astype(np.float32)
+
+
 def model_clip(samples: np.ndarray, sr: int, start: int, seconds: float) -> np.ndarray:
     part = cut_out(samples, start, round(seconds * sr)).mean(axis=1)
-    part = resample_poly(part, MODEL_SR, sr)
-    return (part * LEVEL / max(np.sqrt(np.mean(part**2)), 1e-9)).astype(np.float32)
+    return at_level(resample_poly(part, MODEL_SR, sr))
 
 
 def mix_clip(mix: np.ndarray, sr: int, a: Analysis, plan: MixPlan) -> np.ndarray:
