@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { API_URL } from '@/lib/config';
-import { colors, radius, space } from '@/lib/theme';
+import { colors, space } from '@/lib/theme';
 
 type Status = 'checking' | 'ok' | 'offline';
 
@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  mark: { width: 6, height: 24, borderRadius: radius.none, backgroundColor: colors.mainStrong },
+  mark: { width: 6, height: 24, backgroundColor: colors.mainStrong },
   title: { color: colors.text, fontSize: 28, fontWeight: '800' },
   body: { color: colors.text, fontSize: 16 },
   small: { color: colors.muted, fontSize: 13 },
