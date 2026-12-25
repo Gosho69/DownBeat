@@ -113,6 +113,24 @@ def exported(three, sessions):
     return client, set_id, songs
 
 
+@pytest.fixture
+def analyses(three, data_dir, track):
+    """Analysis files for the three songs."""
+    for song in three[2]:
+        save(track(), analysis_path(song))
+
+
+def full_mix_of(sessions, set_id):
+    """Everything that belongs to the full mix of one set."""
+    with sessions() as session:
+        dj_set = session.get(DjSet, set_id)
+        rows = session.query(SetTrack).filter_by(set_id=set_id).order_by(SetTrack.position)
+        saved = [(r.track_id, r.mix_id, r.choice, r.start_s) for r in rows]
+        file = set_path(set_id)
+        sound = file.read_bytes() if file.exists() else None
+        return dj_set.status, dj_set.duration_s, saved, sound
+
+
 def is_exported(client, set_id):
     found = read(client, set_id)
     there = set_path(set_id).exists()
@@ -160,6 +178,7 @@ def test_three_songs_become_one_file(api, add_track, run_jobs, data_dir):
     sound = client.get(f"/sets/{set_id}/audio")
     assert (sound.status_code, sound.headers["content-type"]) == (200, "audio/mpeg")
     assert "Friday%20night.mp3" in sound.headers["content-disposition"]
+    assert sound.headers["cache-control"] == "no-cache"  # the next export has the same address
     assert sound.content == (data_dir / f"sets/{set_id}.mp3").read_bytes()
     assert decode(set_path(set_id)).duration == pytest.approx(done["duration_s"], abs=0.1)
     [in_list] = client.get("/sets").json()
@@ -355,12 +374,38 @@ def test_a_set_is_locked_while_its_full_mix_is_made(three, sessions, status):
         make_mixes(client, set_id),
         pick(client, set_id, 1, 2),
         render(client, set_id),
-        client.delete(f"/sets/{set_id}"),
     ]:
         assert response.status_code == 409
     assert client.patch(f"/sets/{set_id}", json={"name": "Saturday"}).status_code == 200
     found = read(client, set_id)
     assert (found["name"], found["status"], found["n_tracks"]) == ("Saturday", status, 3)
+
+
+@pytest.mark.parametrize("status", ["draft", "queued", "rendering", "ready", "failed"])
+def test_a_set_can_always_be_deleted(exported, sessions, status):
+    client, set_id, _ = exported
+    with sessions() as session:
+        session.get(DjSet, set_id).status = status
+        session.commit()
+    assert client.delete(f"/sets/{set_id}").status_code == 204
+    assert not set_path(set_id).exists()
+    jobs.render_set(set_id)  # its job may still be in the queue
+    assert not set_path(set_id).exists()
+
+
+def test_a_set_deleted_during_the_render_leaves_no_file(three, monkeypatch, run_jobs, analyses):
+    client, set_id, _ = three
+
+    def deleted_meanwhile(tracks, plans, path):
+        assert client.delete(f"/sets/{set_id}").status_code == 204
+        path.parent.mkdir()
+        path.write_bytes(b"the full mix")
+        return [0.0, 1.0, 2.0], 3.0
+
+    monkeypatch.setattr(jobs, "write_full_mix", deleted_meanwhile)
+    render(client, set_id)
+    run_jobs()
+    assert not set_path(set_id).exists()
 
 
 def test_deleting_a_set_keeps_its_mixes(exported):
@@ -396,7 +441,7 @@ def test_a_set_waits_for_the_other_mixes_of_the_user(api, add_song, finish_mixes
     assert make_mixes(client, small).status_code == 202
 
 
-def test_a_failed_transition_can_be_made_again(three, sessions):
+def test_a_failed_transition_can_be_made_again(three, sessions, finish_mixes):
     client, set_id, _ = three
     pick(client, set_id, 1, 3)
     with sessions() as session:
@@ -408,24 +453,35 @@ def test_a_failed_transition_can_be_made_again(three, sessions):
     again = make_mixes(client, set_id).json()["transitions"][0]
     assert (again["status"], again["picked"]) == ("queued", False)
     assert again["mix_id"] != mix_id
+    finish_mixes()  # the old pick was a plan of the failed mix
+    again = read(client, set_id)["transitions"][0]
+    assert (again["status"], again["picked"]) == ("ready", False)
 
 
-def test_a_user_has_at_most_two_full_mixes_waiting(api, add_song, finish_mixes):
+def test_a_user_has_at_most_two_full_mixes_waiting(api, add_song, finish_mixes, sessions):
     ana, bob = api("ana"), api("bob")
     songs = [add_song("One"), add_song("Two")]
     mine, theirs = [new_set(ana, *songs) for _ in range(3)], new_set(bob, *songs)
     for client, set_id in [*[(ana, s) for s in mine], (bob, theirs)]:
         assert make_mixes(client, set_id).status_code == 202
     finish_mixes()
-    assert [render(ana, s).status_code for s in mine] == [202, 202, 429]
+    assert render(ana, mine[0]).status_code == 202
+    with sessions() as session:
+        session.get(DjSet, mine[0]).status = "rendering"  # still counts
+        session.commit()
+    assert [render(ana, s).status_code for s in mine[1:]] == [202, 429]
     assert render(bob, theirs).status_code == 202
 
 
-def test_no_full_mix_on_a_full_disk(three, monkeypatch):
-    client, set_id, _ = three
+def test_nothing_is_made_on_a_full_disk(three, monkeypatch):
+    client, set_id, songs = three
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(shutil, "disk_usage", lambda path: usage(1, 1, 2**30))
     assert render(client, set_id).status_code == 507
+    a, _, c = songs
+    assert client.post("/mixes", json={"a_id": a, "b_id": c}).status_code == 507
+    assert make_mixes(client, new_set(client, a, c)).status_code == 507
+    assert len(client.get("/mixes").json()) == 2
     assert read(client, set_id)["status"] == "draft"
 
 
@@ -488,12 +544,8 @@ def test_a_mix_from_another_song_is_not_used(three, sessions):
     assert [t["status"] for t in read(client, set_id)["transitions"]] == ["ready", "missing"]
 
 
-def test_errors_of_the_full_mix_name_the_song(
-    three, data_dir, sessions, run_jobs, monkeypatch, track
-):
+def test_errors_of_the_full_mix_name_the_song(three, analyses, run_jobs, monkeypatch):
     client, set_id, songs = three
-    for song in songs:
-        save(track(), analysis_path(song))
 
     def no_room(tracks, plans, path):
         raise MixError(f"{tracks[1].file}: no room")
@@ -560,7 +612,7 @@ def test_a_set_that_lost_a_track_while_waiting_fails(three, sessions):
         session.commit()
     jobs.render_set(set_id)
     found = read(client, set_id)
-    assert (found["status"], found["error"]) == ("failed", "A transition is missing.")
+    assert (found["status"], found["error"]) == ("failed", "Not all transitions are ready.")
 
 
 def test_a_restarted_worker_continues_with_the_sets(three, sessions, monkeypatch):
@@ -573,7 +625,148 @@ def test_a_restarted_worker_continues_with_the_sets(three, sessions, monkeypatch
     with sessions() as session:
         session.get(DjSet, set_id).status = "rendering"
         session.commit()
+    set_path(set_id).parent.mkdir()
+    unfinished, other = set_path(set_id).with_suffix(".tmp.mp3"), set_path(set_id + 1)
+    unfinished.write_bytes(b"half a mix")
+    other.write_bytes(b"a full mix")
     jobs.fail_interrupted()
+    assert not unfinished.exists() and other.exists()
     found = read(client, set_id)
     assert (found["status"], found["error"]) == ("failed", "The full mix was interrupted.")
     assert render(client, set_id).status_code == 202
+
+
+def test_a_change_in_one_set_leaves_the_others_alone(exported, api, sessions):
+    ana, first, songs = exported
+    bob = api("bob")
+    second, theirs = new_set(ana, *songs), new_set(bob, *songs)
+    with sessions() as session:
+        for i, set_id in enumerate((second, theirs)):
+            row = session.get(DjSet, set_id)
+            row.status, row.duration_s = "ready", 100.0 + i
+            session.query(SetTrack).filter_by(set_id=set_id).update({"start_s": 2.0 + i})
+            set_path(set_id).write_bytes(b"another mix")
+        session.commit()
+    before = [full_mix_of(sessions, s) for s in (second, theirs)]
+    assert pick(ana, first, 1, 2).status_code == 200
+    assert put_tracks(ana, first, songs[2], songs[0], songs[1]).status_code == 200
+    assert make_mixes(ana, first).status_code == 202
+    assert ana.delete(f"/sets/{first}").status_code == 204
+    assert [full_mix_of(sessions, s) for s in (second, theirs)] == before
+
+
+def test_a_render_changes_only_its_own_set(three, sessions, monkeypatch, run_jobs, analyses):
+    client, first, songs = three
+    second = new_set(client, *songs)  # with the same mixes
+    before = full_mix_of(sessions, second)
+
+    def fake(tracks, plans, path):
+        path.parent.mkdir()
+        path.write_bytes(b"the full mix")
+        return [0.0, 1.0, 2.0], 3.0
+
+    monkeypatch.setattr(jobs, "write_full_mix", fake)
+    render(client, first)
+    run_jobs()
+    status, duration, rows, sound = full_mix_of(sessions, first)
+    assert (status, duration, sound) == ("ready", 3.0, b"the full mix")
+    assert [start for *_, start in rows] == [0, 1, 2]
+    assert full_mix_of(sessions, second) == before
+
+
+def test_new_neighbours_get_the_mix_the_user_already_has(three, api, sessions, finish_mixes):
+    ana, set_id, (one, two, three_) = three
+    pick(ana, set_id, 1, 2)
+    old = [t["mix_id"] for t in read(ana, set_id)["transitions"]]
+    put_tracks(ana, set_id, one, three_, two)
+    undone = put_tracks(ana, set_id, one, two, three_).json()["transitions"]
+    assert [(t["mix_id"], t["picked"]) for t in undone] == [(old[0], False), (old[1], False)]
+
+    # The newest one that didn't fail, for example from the studio.
+    newer, broken = (
+        ana.post("/mixes", json={"a_id": one, "b_id": two}).json()["id"] for _ in range(2)
+    )
+    with sessions() as session:
+        session.get(Mix, broken).status = "failed"
+        session.commit()
+    second = new_set(ana, one, two, three_)
+    found = read(ana, second)["transitions"]
+    assert [(t["mix_id"], t["status"]) for t in found] == [(newer, "queued"), (old[1], "ready")]
+    # The order of the songs counts, and so does the user.
+    assert read(ana, new_set(ana, two, one))["transitions"][0]["status"] == "missing"
+    bob = api("bob")
+    assert read(bob, new_set(bob, one, two))["transitions"][0]["status"] == "missing"
+
+
+def test_a_mix_in_two_sets_can_be_replaced_in_one(three, sessions, redis_down):
+    client, first, songs = three
+    second = new_set(client, *songs)
+    shared = read(client, first)["transitions"][0]["mix_id"]
+    with sessions() as session:
+        session.get(Mix, shared).status = "failed"
+        session.commit()
+    assert make_mixes(client, first).status_code == 503  # only the new mix is deleted
+    assert read(client, first)["transitions"][0]["status"] == "missing"
+    assert read(client, second)["transitions"][0]["mix_id"] == shared
+
+
+def test_after_a_new_analysis_the_transitions_are_made_again(exported, sessions, api, run_jobs):
+    client, set_id, (one, two, three_) = exported
+    other = client.post("/mixes", json={"a_id": three_, "b_id": one}).json()["id"]
+    with sessions() as session:
+        session.get(Mix, other).status = "ready"
+        session.get(Mix, other).plans = []
+        session.commit()
+    boss = api("boss", role="admin")
+    assert boss.post(f"/admin/tracks/{two}/reanalyse").status_code == 202
+    assert client.get(f"/sets/{set_id}").json()["transitions"][0]["status"] == "ready"
+    run_jobs()
+
+    found = read(client, set_id)
+    for transition in found["transitions"]:  # into the song and out of it
+        assert (transition["status"], transition["error"]) == (
+            "failed",
+            "A song was analysed again",
+        )
+        assert (transition["options"], transition["problems"]) == ([], [])
+    mix = client.get(f"/mixes/{found['transitions'][0]['mix_id']}").json()
+    assert (mix["plans"], mix["problems"]) == (None, None)
+    assert client.get(f"/mixes/{other}").json()["status"] == "ready"  # without this song
+    # The old full mix still plays, until the transitions are made again.
+    assert found["status"] == "ready"
+    assert client.get(f"/sets/{set_id}/audio").status_code == 200
+    refused = render(client, set_id)
+    assert (refused.status_code, refused.json()["detail"]) == (409, "Make all transitions first")
+    again = make_mixes(client, set_id).json()
+    assert [t["status"] for t in again["transitions"]] == ["queued", "queued"]
+    assert not is_exported(client, set_id)
+
+
+def test_mixes_stay_when_a_new_analysis_fails(exported, monkeypatch, sessions, data_dir, track):
+    client, set_id, (one, _, _) = exported
+    save(track(), analysis_path(one))
+    old = analysis_path(one).read_bytes()
+    with sessions() as session:
+        session.get(Track, one).status = "queued"
+        session.commit()
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("no preview")
+
+    monkeypatch.setattr(jobs, "make_preview", crash)
+    with pytest.raises(RuntimeError):
+        jobs.analyse_track(one)
+    assert analysis_path(one).read_bytes() == old
+    assert [t["status"] for t in read(client, set_id)["transitions"]] == ["ready", "ready"]
+
+
+def test_redis_down_does_not_bring_back_a_deleted_set(three, monkeypatch):
+    client, set_id, _ = three
+
+    def deleted_meanwhile(row_id):
+        assert client.delete(f"/sets/{set_id}").status_code == 204
+        raise RedisConnectionError("down")
+
+    monkeypatch.setattr(sets, "enqueue_set", deleted_meanwhile)
+    assert render(client, set_id).status_code == 503
+    assert client.get(f"/sets/{set_id}").status_code == 404

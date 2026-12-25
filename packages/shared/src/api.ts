@@ -317,6 +317,8 @@ export interface paths {
     /**
      * Delete Set
      * @description Delete a set and its full mix. The five mixes of every transition stay in GET /mixes.
+     *
+     *     Works at any time. If the full mix is being made, the worker deletes it when it is done.
      */
     delete: operations['delete_set_sets__set_id__delete'];
     options?: never;
@@ -339,6 +341,8 @@ export interface paths {
     /**
      * Put Tracks
      * @description Replace the songs and their order. Songs that stay neighbours keep their transition.
+     *
+     *     New neighbours get the newest mix that the user already has of them, if there is one.
      */
     put: operations['put_tracks_sets__set_id__tracks_put'];
     post?: never;

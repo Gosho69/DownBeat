@@ -3,7 +3,8 @@
 from itertools import pairwise
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import null, or_, select, update
+from sqlalchemy.orm import Session
 
 from downbeat.analysis import Analysis, AudioError, analyse, load, save
 from downbeat.analysis.preview import make_preview
@@ -33,15 +34,30 @@ def analyse_track(track_id: int) -> None:
     # No database connection is held from here on, because the analysis takes a while.
     try:
         result = analyse(path, genre_group=genre)
-        save(result, analysis_path(track_id))
         make_preview(result, preview_path(track_id))
+        # Last, so the old analysis stays if something fails: the old mixes belong to it.
+        save(result, analysis_path(track_id))
     except AudioError as e:
         update_track(track_id, status="failed", error=with_titles(e, {path: title}))
     except Exception:
         update_track(track_id, status="failed", error="The analysis failed.")
         raise  # so that RQ logs the error
     else:
-        update_track(track_id, status="ready", error=None, **columns(result))
+        with SessionLocal() as db:
+            ready = {"status": "ready", "error": None} | columns(result)
+            db.execute(update(Track).where(Track.id == track_id).values(**ready))
+            fail_old_mixes(db, [track_id])
+            db.commit()
+
+
+def fail_old_mixes(db: Session, track_ids: list[int]) -> None:
+    """After a new analysis, the bar numbers in the plans of older mixes mean other moments."""
+    uses_one = or_(Mix.a_id.in_(track_ids), Mix.b_id.in_(track_ids))
+    db.execute(
+        update(Mix)
+        .where(uses_one, Mix.status == "ready")
+        .values(status="failed", error="A song was analysed again", problems=null(), plans=null())
+    )
 
 
 def mix_tracks(mix_id: int) -> None:
@@ -74,12 +90,12 @@ def mix_tracks(mix_id: int) -> None:
 def render_set(set_id: int) -> None:
     """Render the full mix of a set. Clients see the progress in the status of the set."""
     with SessionLocal() as db:
-        dj_set = db.get(DjSet, set_id)
+        dj_set = db.get(DjSet, set_id, with_for_update=True)  # it can be deleted at any time
         if dj_set is None or dj_set.status != "queued":
             return
         content = read_set(db, set_id)
-        if content.choices is None:  # a track was deleted while the set was waiting
-            dj_set.status, dj_set.error = "failed", "A transition is missing."
+        if content.choices is None:  # a song was deleted or analysed again meanwhile
+            dj_set.status, dj_set.error = "failed", "Not all transitions are ready."
             db.commit()
             return
         tracks = [(t.id, data_path(t.audio_path), t.title) for t in content.tracks]
@@ -155,7 +171,9 @@ def update_mix(mix_id: int, **values) -> None:
 def update_set(set_id: int, start_of: dict[int, float] | None = None, **values) -> None:
     """`start_of` has the second at which each track starts, by the id of the track."""
     with SessionLocal() as db:
-        db.execute(update(DjSet).where(DjSet.id == set_id).values(**values))
+        if not db.execute(update(DjSet).where(DjSet.id == set_id).values(**values)).rowcount:
+            set_path(set_id).unlink(missing_ok=True)  # the set was deleted in the meantime
+            return
         for track_id, start_s in (start_of or {}).items():
             row = SetTrack.set_id == set_id, SetTrack.track_id == track_id
             db.execute(update(SetTrack).where(*row).values(start_s=start_s))
@@ -184,6 +202,8 @@ def fail_interrupted() -> None:
             .values(status="failed", error="The full mix was interrupted.")
         )
         db.commit()
+    for unfinished in data_path("sets").glob("*.tmp.mp3"):
+        unfinished.unlink()
 
 
 def queue_waiting() -> None:

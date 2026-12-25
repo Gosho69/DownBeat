@@ -19,13 +19,14 @@ from downbeat.analysis import load
 from downbeat.core.files import analysis_path, preview_path
 from downbeat.db.models import Track
 from downbeat.db.session import SessionLocal
-from downbeat.worker.jobs import columns
+from downbeat.worker.jobs import columns, fail_old_mixes
 
 
 def load_library(db: Session) -> tuple[int, int]:
     """Returns how many tracks were added, and how many are left out for now."""
     known = {t.audio_path: t for t in db.scalars(select(Track).where(Track.owner_id.is_(None)))}
     added = missing = 0
+    changed, copies = [], []  # tracks with a new analysis, and files to copy
     for row in read_csv(MANIFESTS / "jamendo_tracks.csv"):
         analysis = OUT / f"{row['jamendo_id']}.json"
         preview = PREVIEWS / f"{row['jamendo_id']}.mp3"
@@ -47,13 +48,16 @@ def load_library(db: Session) -> tuple[int, int]:
         for name, value in columns(load(analysis)).items():
             setattr(track, name, value)
         db.flush()  # gives a new track its id
-        for source, target in (
-            (analysis, analysis_path(track.id)),
-            (preview, preview_path(track.id)),
-        ):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+        current = analysis_path(track.id)
+        if not (current.exists() and current.read_bytes() == analysis.read_bytes()):
+            changed.append(track.id)
+        copies += [(analysis, current), (preview, preview_path(track.id))]
+    fail_old_mixes(db, changed)
     db.commit()
+    # Last. If the script stops here, the next run still sees which analyses are new.
+    for source, target in copies:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
     return added, missing
 
 

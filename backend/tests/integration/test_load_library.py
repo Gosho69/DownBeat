@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from downbeat.analysis import Analysis, load, save
 from downbeat.core.files import analysis_path, preview_path
-from downbeat.db.models import Track
+from downbeat.db.models import Mix, Track, User
 
 pytestmark = pytest.mark.integration
 
@@ -62,3 +62,25 @@ def test_a_second_run_refreshes_and_adds_nothing(jamendo, db):
     assert [t.id for t in tracks] == ids
     assert tracks[0].bpm == 120
     assert load(analysis_path(ids[0])).bpm == 120
+
+
+def test_only_a_changed_analysis_makes_old_mixes_fail(jamendo, db, monkeypatch):
+    load_library.load_library(db)
+    ids = [t.id for t in library(db)]
+    user = User(email="ana@tests.example.com", password_hash="")
+    db.add(user)
+    db.flush()
+    mix = Mix(user_id=user.id, a_id=ids[1], b_id=ids[0], status="ready", plans=[], problems=[])
+    db.add(mix)
+    db.commit()
+    load_library.load_library(db)
+    assert mix.status == "ready"
+    write_analysis(jamendo, "1", bpm=120.0)
+    with monkeypatch.context() as patch:  # stopped halfway, then run again
+        patch.setattr(load_library.shutil, "copyfile", None)
+        with pytest.raises(TypeError):
+            load_library.load_library(db)
+    load_library.load_library(db)
+    assert load(analysis_path(ids[0])).bpm == 120
+    assert (mix.status, mix.error) == ("failed", "A song was analysed again")
+    assert (mix.plans, mix.problems) == (None, None)

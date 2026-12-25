@@ -1,5 +1,6 @@
 """Mix two tracks, and find songs that go well with a track."""
 
+import shutil
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
@@ -14,7 +15,9 @@ from sqlalchemy.orm import Session, defer
 from downbeat.analysis import Analysis, load
 from downbeat.api.deps import CurrentUser, Db, VisibleMix, VisibleTrack, existing, find_track
 from downbeat.api.schemas import MAX_ID, MatchOut, MixIn, MixOut, MixSummaryOut, TrackOut
+from downbeat.api.tracks import MIN_FREE_BYTES
 from downbeat.core.files import analysis_path, mix_folder
+from downbeat.core.settings import settings
 from downbeat.db.models import Mix, Track, User
 from downbeat.mixing.fit import match_problems, song_fit
 from downbeat.mixing.variants import MIN_BARS, VARIANTS
@@ -34,6 +37,7 @@ def create_mix(body: MixIn, db: Db, user: CurrentUser) -> MixOut:
     for track in (a, b):
         if track.status != "ready":
             raise HTTPException(409, f"{track.title} is not analysed yet")
+    check_disk()
     # Locks the user's row until the commit, so parallel requests are counted one after another.
     db.refresh(user, with_for_update=True)
     check_waiting(db, user)
@@ -43,10 +47,16 @@ def create_mix(body: MixIn, db: Db, user: CurrentUser) -> MixOut:
     try:
         enqueue_mix(mix.id)
     except RedisError:  # don't keep a mix that will never be made
+        db.refresh(user, with_for_update=True)  # put_tracks could be putting it into a set
         db.delete(mix)
         db.commit()
         raise
     return mix
+
+
+def check_disk() -> None:
+    if shutil.disk_usage(settings.data_dir).free < MIN_FREE_BYTES:
+        raise HTTPException(507, "There is no space left for new mixes")
 
 
 def check_waiting(db: Session, user: User) -> None:

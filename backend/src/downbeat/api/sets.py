@@ -7,16 +7,16 @@ Two requests must never wait for each other's locks. So whoever needs both locks
 and the set second.
 """
 
-import shutil
+from itertools import pairwise
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from redis.exceptions import RedisError
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from downbeat.api.deps import CurrentUser, Db, Id, existing
-from downbeat.api.mixes import check_waiting
+from downbeat.api.mixes import check_disk, check_waiting
 from downbeat.api.schemas import (
     ChoiceIn,
     OptionOut,
@@ -28,9 +28,7 @@ from downbeat.api.schemas import (
     TrackOut,
     TransitionOut,
 )
-from downbeat.api.tracks import MIN_FREE_BYTES
 from downbeat.core.files import set_path
-from downbeat.core.settings import settings
 from downbeat.db.models import DjSet, Mix, SetTrack, Track, User
 from downbeat.db.sets import SetContent, read_set
 from downbeat.worker.queue import enqueue_mix, enqueue_set
@@ -92,15 +90,24 @@ def rename_set(set_id: Id, body: SetIn, db: Db, user: CurrentUser) -> SetOut:
 
 @router.delete("/{set_id}", status_code=204)
 def delete_set(set_id: Id, db: Db, user: CurrentUser) -> None:
-    """Delete a set and its full mix. The five mixes of every transition stay in GET /mixes."""
-    db.delete(find_changeable_set(db, user, set_id))
-    db.commit()
+    """Delete a set and its full mix. The five mixes of every transition stay in GET /mixes.
+
+    Works at any time. If the full mix is being made, the worker deletes it when it is done.
+    """
+    dj_set = find_set(db, user, set_id, lock=True)
     set_path(set_id).unlink(missing_ok=True)
+    db.delete(dj_set)
+    db.commit()
 
 
 @router.put("/{set_id}/tracks")
 def put_tracks(set_id: Id, body: SetTracksIn, db: Db, user: CurrentUser) -> SetOut:
-    """Replace the songs and their order. Songs that stay neighbours keep their transition."""
+    """Replace the songs and their order. Songs that stay neighbours keep their transition.
+
+    New neighbours get the newest mix that the user already has of them, if there is one.
+    """
+    # Nobody deletes one of the user's mixes while we look for them, see make_mixes.
+    db.refresh(user, with_for_update=True)
     find_changeable_set(db, user, set_id)
     # The same rule as for crates, see usable_track.
     usable = Track.id.in_(body.track_ids), or_(Track.owner_id.is_(None), Track.owner_id == user.id)
@@ -109,16 +116,23 @@ def put_tracks(set_id: Id, body: SetTracksIn, db: Db, user: CurrentUser) -> SetO
     content = read_set(db, set_id)
     before = [track.id for track in content.tracks]
     if body.track_ids != before:
-        kept = {
+        pairs = list(pairwise([None, *body.track_ids]))
+        mixes = (
+            select(Mix.id, Mix.a_id, Mix.b_id)
+            .where(Mix.user_id == user.id, Mix.status != "failed")
+            .where(tuple_(Mix.a_id, Mix.b_id).in_(pairs[1:]))
+            .order_by(Mix.id)  # a newer mix of the same songs replaces an older one below
+        )
+        links = {(a, b): {"mix_id": mix_id} for mix_id, a, b in db.execute(mixes)}
+        links |= {
             (mix.a_id, mix.b_id): {"mix_id": mix.id, "choice": row.choice}
             for mix, row in zip(content.mixes, content.rows[1:], strict=False)
             if mix
         }
         db.execute(delete(SetTrack).where(SetTrack.set_id == set_id))
-        pairs = zip([None, *body.track_ids], body.track_ids, strict=False)
-        for position, pair in enumerate(pairs):
-            row = SetTrack(set_id=set_id, position=position, track_id=pair[1], **kept.get(pair, {}))
-            db.add(row)
+        for n, pair in enumerate(pairs):
+            link = links.get(pair, {})
+            db.add(SetTrack(set_id=set_id, position=n, track_id=pair[1], **link))
         drop_full_mix(db, set_id)
     return get_set(set_id, db, user)
 
@@ -137,6 +151,7 @@ def make_mixes(set_id: Id, db: Db, user: CurrentUser) -> SetOut:
     for track in [content.tracks[j] for i in missing for j in (i, i + 1)]:
         if track.status != "ready":
             raise HTTPException(409, f"{track.title} is not analysed yet")
+    check_disk()
     check_waiting(db, user)  # one place is enough for all of them, a set has at most nine
     mix_ids = []
     for i in missing:
@@ -151,8 +166,8 @@ def make_mixes(set_id: Id, db: Db, user: CurrentUser) -> SetOut:
             enqueue_mix(mix_id)
         except RedisError:
             # Don't keep mixes that will never be made. The ones before this one are queued.
-            # The set is locked first, like everywhere, because its rows change too.
-            db.execute(select(DjSet.id).where(DjSet.id == set_id).with_for_update())
+            # The lock is for put_tracks, which could be putting one of them into another set.
+            db.refresh(user, with_for_update=True)
             db.execute(delete(Mix).where(Mix.id.in_(mix_ids[n:])))
             db.commit()
             raise
@@ -179,6 +194,7 @@ def put_choice(set_id: Id, position: Id, body: ChoiceIn, db: Db, user: CurrentUs
     # All of them, because old picks that no longer fit together are gone from content.picks.
     for row, number in zip(content.rows[1:], content.picks, strict=True):
         row.choice = None if number is None else number + 1
+    # SQLAlchemy writes the changed rows before it reads, so this sees the new picks.
     if read_set(db, set_id).choices != content.choices:
         drop_full_mix(db, set_id)
     db.commit()
@@ -201,15 +217,16 @@ def render_set(set_id: Id, db: Db, user: CurrentUser) -> SetOut:
     waiting = DjSet.user_id == user.id, DjSet.status.in_(("queued", "rendering"))
     if db.scalar(select(func.count(DjSet.id)).where(*waiting)) >= MAX_RENDERING:
         raise HTTPException(429, "Wait until one of your other full mixes is ready")
-    if shutil.disk_usage(settings.data_dir).free < MIN_FREE_BYTES:
-        raise HTTPException(507, "There is no space left for a full mix")
+    check_disk()
     before = dj_set.status, dj_set.error
     dj_set.status, dj_set.error = "queued", None
     db.commit()  # before queueing, or the worker could skip the set
     try:
         enqueue_set(set_id)
-    except RedisError:  # a set that waits for nothing could never be changed again
-        dj_set.status, dj_set.error = before
+    except RedisError:  # a set that waits for nothing could not be changed any more
+        # Only if it still waits: it can be deleted, or a worker that just started has found it.
+        waits = DjSet.id == set_id, DjSet.status == "queued"
+        db.execute(update(DjSet).where(*waits).values(status=before[0], error=before[1]))
         db.commit()
         raise
     return get_set(set_id, db, user)
@@ -250,12 +267,15 @@ def find_changeable_set(db: Session, user: User, set_id: int) -> DjSet:
 
 
 def drop_full_mix(db: Session, set_id: int) -> None:
-    """Save a change that the full mix doesn't have, and delete the full mix."""
+    """Save a change that the full mix doesn't have, and delete the full mix.
+
+    The file goes before the commit, while the set is locked. Later it could be a newer one.
+    """
     empty = {"status": "draft", "error": None, "duration_s": None}
     db.execute(update(DjSet).where(DjSet.id == set_id).values(**empty))
     db.execute(update(SetTrack).where(SetTrack.set_id == set_id).values(start_s=None))
-    db.commit()
     set_path(set_id).unlink(missing_ok=True)
+    db.commit()
 
 
 def summary(dj_set: DjSet, n_tracks: int) -> dict:
