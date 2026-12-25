@@ -81,6 +81,8 @@ make dev-mobile   # scan the QR code with Expo Go
 
 ## Mix two tracks
 
+In the web app, open Studio, choose two songs and press Make mixes. Or without the web app:
+
 ```bash
 cd backend
 uv run downbeat mix ~/Music/a.mp3 ~/Music/b.mp3

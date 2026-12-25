@@ -5,8 +5,8 @@ import {
   type Query,
   type QueryClient,
 } from '@tanstack/react-query';
-import type { Analysis, Match, Track, User } from '@downbeat/shared';
-import { api, ApiError, getJson } from './api';
+import type { Analysis, Match, Mix, MixSummary, Track, User } from '@downbeat/shared';
+import { api, ApiError, getJson, postJson } from './api';
 import { measureBands } from './waveform';
 
 const PAGE = 50;
@@ -98,4 +98,39 @@ export const bandsQuery = (id: number, sound: Blob | undefined) =>
     staleTime: Infinity,
     gcTime: 0, // this query holds on to the sound, so it has to go with it
     retry: false, // a format that the browser can't read stays unreadable
+  });
+
+export function isMixUnfinished(mix: MixSummary): boolean {
+  return mix.status === 'queued' || mix.status === 'mixing';
+}
+
+/** One mix with its five plans. Asked again every 2 seconds until the worker is done with it. */
+export const mixQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['mix', id],
+    queryFn: () => getJson<Mix>(`/mixes/${id}`),
+    refetchInterval: (query: Query<Mix>) =>
+      query.state.data && isMixUnfinished(query.state.data) ? POLL_MS : false,
+  });
+
+/** The user's last mixes, the newest first. */
+export const mixesQuery = queryOptions({
+  queryKey: ['mixes'],
+  queryFn: () => getJson<MixSummary[]>('/mixes?limit=10'),
+  staleTime: 0, // a mix may have become ready since the last visit
+  refetchInterval: (query: Query<MixSummary[]>) =>
+    query.state.data?.some(isMixUnfinished) ? POLL_MS : false,
+});
+
+/** Ask for five mixes from song A into song B. The worker makes them. */
+export async function createMix({ a, b }: { a: number; b: number }): Promise<Mix> {
+  return (await postJson('/mixes', { a_id: a, b_id: b })).json();
+}
+
+/** The sound of one plan, about a minute. 1 is the first plan in the list. */
+export const mixSoundQuery = (id: number, number: number) =>
+  queryOptions({
+    queryKey: ['mix-sound', id, number],
+    queryFn: async ({ signal }) => (await api(`/mixes/${id}/audio/${number}`, { signal })).blob(),
+    staleTime: Infinity, // the sound of a finished mix doesn't change
   });
