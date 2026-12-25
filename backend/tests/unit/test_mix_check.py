@@ -44,7 +44,7 @@ def test_only_good_matches_are_picked_and_no_song_too_often(track):
 def test_short_tracks_are_left_out(track, capsys):
     tracks = {"1": track(), "2": track(), "3": track(song=[("verse", 10)])}
     assert check_all_pairs(tracks) == [("1", "2"), ("2", "1")]
-    assert "only 10 bars" in capsys.readouterr().out
+    assert "it has 10 bars" in capsys.readouterr().out
 
 
 def test_ratings_are_kept_only_for_the_same_mix():

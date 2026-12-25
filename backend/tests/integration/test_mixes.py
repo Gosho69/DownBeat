@@ -99,7 +99,8 @@ def test_a_short_track_fails_with_its_title(api, add_track, run_jobs):
     mix_id = ask(client, add_track("One"), add_track("Jingle", bars=10)).json()["id"]
     run_jobs()
     mix = client.get(f"/mixes/{mix_id}").json()
-    assert (mix["status"], mix["error"]) == ("failed", "Jingle: only 10 bars, need 24")
+    error = "Jingle is too short to mix: it has 10 bars and needs 24"
+    assert (mix["status"], mix["error"]) == ("failed", error)
 
 
 def test_unexpected_error_marks_the_mix_failed(api, add_track, run_jobs, monkeypatch):

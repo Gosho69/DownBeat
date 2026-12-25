@@ -256,7 +256,7 @@ def test_any_pair_gives_five_different_mixes(track, x, y):
 
 
 def test_tracks_that_are_too_short_are_refused(track):
-    with pytest.raises(MixError, match="only 16 bars"):
+    with pytest.raises(MixError, match="it has 16 bars"):
         build_variants(track(song=[("verse", 16)]), track())
 
 
