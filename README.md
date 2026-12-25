@@ -67,8 +67,8 @@ make embed-library  # so Discover can recommend songs, run it again after every 
 make dev          # starts the API (:8000), worker and web app (:3000)
 ```
 
-Ctrl+C stops everything, but the worker first finishes the song it is analysing, which can take a
-minute. Press Ctrl+C again to stop at once.
+Ctrl+C stops everything, but the worker first finishes the song, mix or set it is working on, which
+can take a few minutes. Press Ctrl+C again to stop at once.
 
 - Web app: http://localhost:3000 (create an account, then upload a song)
 - API docs: http://localhost:8000/docs
@@ -163,11 +163,12 @@ file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 In the web app, open Sets, make a new set and add 2 to 10 songs in the order you want. Make
 transitions gives you five mixes for every two neighbours, like in Studio. DownBeat chooses one for
 each, so that every song still has room to play between its two transitions, and you can pick
-another one. Mixes that you already have of two neighbours are used again. Export full mix then renders the whole set as one MP3 (`data/sets/`).
+another one. Mixes that you already have of two neighbours are used again. Export full mix then
+renders the whole set as one MP3 (`data/sets/`).
 
 After a transition the new song goes back to its own tempo in small steps. A change to the order or
-to a transition deletes the exported mix, so export it again. When a song is analysed again, its old mixes no longer
-fit: they show as failed, and Make transitions makes them again.
+to a transition deletes the exported mix, so export it again. When a song is analysed again, its old
+mixes no longer fit: they show as failed, and Make transitions makes them again.
 
 ## Train MixScorer
 
@@ -275,4 +276,5 @@ models in `models/` (both gitignored). Trained model files will be attached to G
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Third-party models and music keep their own licences.
+Code: MIT (see `LICENSE`). Third-party libraries, models and music keep their own licences
+(Essentia, for example, is AGPL).
