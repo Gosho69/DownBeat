@@ -8,9 +8,14 @@ import { isUnfinished, trackQuery } from '@/lib/queries';
 import { RowWaveform } from './row-waveform';
 import { TrackStatus } from './track-status';
 
+/** In the studio a click puts the song on a deck instead of opening its page. */
+export type Choice = { a: number | null; b: number | null; onChoose: (track: Track) => void };
+
 const COLUMNS =
   'grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem] items-center gap-x-4 px-4 sm:px-5 ' +
   'md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_3.75rem_2.5rem_3rem] md:gap-x-6';
+
+const TITLE = 'block truncate text-title font-semibold outline-none after:absolute after:inset-0';
 
 export function TrackRowHeader() {
   return (
@@ -27,7 +32,7 @@ export function TrackRowHeader() {
   );
 }
 
-export function TrackRow({ track: listed }: { track: Track }) {
+export function TrackRow({ track: listed, choice }: { track: Track; choice?: Choice }) {
   // The list is read once. Only a song that is not finished is asked about again.
   // Starting from the listed song keeps the questions going when the first one gets no answer.
   const { data } = useQuery({
@@ -36,26 +41,43 @@ export function TrackRow({ track: listed }: { track: Track }) {
     initialData: listed,
   });
   const track = isUnfinished(listed) ? data : listed;
+  const deck = choice && (choice.a === track.id ? 'A' : choice.b === track.id ? 'B' : null);
 
   return (
     <li
-      className={`${COLUMNS} relative min-h-17 border-b border-rule py-2 last:border-0 hover:bg-raised has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-light`}
+      className={`${COLUMNS} relative min-h-17 border-b border-rule py-2 last:border-0 ${deck ? 'bg-tint' : 'hover:bg-raised has-disabled:hover:bg-transparent'} has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-light`}
     >
       <div className="min-w-0">
-        {/* The link covers the whole row. */}
-        <Link
-          href={`/tracks/${track.id}`}
-          prefetch={false}
-          className="block truncate text-title font-semibold outline-none after:absolute after:inset-0"
-        >
-          {track.title}
-        </Link>
+        {/* The link or button covers the whole row. */}
+        {choice ? (
+          <button
+            type="button"
+            disabled={track.status !== 'ready' || deck !== null}
+            onClick={(event) => {
+              // The second click of a double-click would choose a song from the next deck's list,
+              // which is there by then. Two clicks on different rows are not a double-click.
+              if (event.detail < 2) choice.onChoose(track);
+            }}
+            className={`${TITLE} w-full text-left`}
+          >
+            {track.title}
+          </button>
+        ) : (
+          <Link href={`/tracks/${track.id}`} prefetch={false} className={TITLE}>
+            {track.title}
+          </Link>
+        )}
         {track.status === 'failed' ? (
           <p className="line-clamp-2 break-words text-danger">
             {track.error && asSentence(track.error)}
           </p>
         ) : (
-          track.artist && <p className="truncate text-muted">{track.artist}</p>
+          (deck || track.artist) && (
+            <p className="truncate text-muted">
+              {deck && <span className="font-semibold text-main-strong">On deck {deck} </span>}
+              {track.artist}
+            </p>
+          )
         )}
       </div>
       {track.status === 'ready' ? (
