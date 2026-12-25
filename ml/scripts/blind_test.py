@@ -81,13 +81,13 @@ def compare(a: Analysis, b: Analysis):
 def make_clips(songs: list[Analysis], count: int) -> None:
     if not model_path().exists():
         raise SystemExit(f"There is no model in {model_path()}.")
-    # Without a column "better" the sheet was saved in some other way, maybe with answers.
-    if sheet().exists() and any(r.get("better", "?") for r in read_sheet()):
-        raise SystemExit(f"{sheet().relative_to(ROOT)} has answers, and the test is one round.")
+    # Its answers can be in another file or in the notes, so a test is never replaced.
+    if sheet().exists() or hidden("key.csv").exists():
+        folder = CLIPS.relative_to(ROOT)
+        raise SystemExit(f"There is a test in {folder}. For a new one, rename that folder first.")
     hidden("").mkdir(parents=True, exist_ok=True)
-    # The old sheet goes first, so it can never lie next to new clips.
-    for old in [sheet(), hidden("key.csv"), hidden("counts.json"), *CLIPS.glob("*.mp3")]:
-        old.unlink(missing_ok=True)
+    for old in CLIPS.glob("*.mp3"):  # from a run that was stopped
+        old.unlink()
     pairs = [
         (a, b)
         for a, b in permutations(songs, 2)
@@ -170,12 +170,15 @@ def report() -> None:
     decided = result["model"] + result["rules"]
     # Sign test: the chance of a result at least this one-sided if both were as good.
     p = round(float(binomtest(result["model"], decided).pvalue), 3) if decided else 1.0
-    RESULT.write_text(json.dumps(result | {"p": p, "places": counts}, indent=1) + "\n")
     print(f"MixScorer better {result['model']}, rules better {result['rules']}, "
           f"equal {result['equal']}")  # fmt: skip
     winner = "MixScorer" if result["model"] > result["rules"] else "the rules"
     verdict = f"{winner} chose better" if p < 0.05 else "this can be chance"
     print(f"p = {p}: {verdict}. Before that: {describe(counts)}.")
+    saved = result | {"p": p, "places": counts}
+    if RESULT.exists() and json.loads(RESULT.read_text()) != saved:
+        raise SystemExit(f"Not saved: {RESULT.relative_to(ROOT)} has the result of another test.")
+    RESULT.write_text(json.dumps(saved, indent=1) + "\n")
     print(f"Saved {RESULT.relative_to(ROOT)}")
 
 

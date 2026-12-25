@@ -121,6 +121,7 @@ mean it picks better mixes than the rules (B0):
   but the app's own mixes already have them right.
 - Phrase and vocals (46 pairs), which do differ between the app's mixes: MixScorer 85.5%, B0 95.7%.
   The 95% interval of the difference is -28 to +12 points, so neither is proven better.
+  B0 has an advantage here and on key, because its own rules chose the good mixes.
 - Key (44 pairs): both 100%.
 
 **Version 1 was trained on clips made before the bass rule in `mixing/rules.py`.** With that rule,
@@ -160,8 +161,8 @@ better 7, equal 12, p = 0.07. So the setting stays off. The test doesn't show th
 and it doesn't show that it is worse either:
 
 - All 8 clear answers were the second sound of the pair, and the rules' mix happened to be second in
-  14 of the 20 pairs. Then 8 choices of the second sound at random give the rules 7 or more in 19%
-  of cases. The script now puts each side first equally often.
+  14 of the 20 pairs. If someone picks the second sound in any 8 of these pairs, by chance the rules
+  get 7 or more in 19% of cases. The script now puts each side first equally often.
 - 20 pairs are few. Even if all have a clear answer, one side needs 15 of them, so the test
   misses a real 70% preference for MixScorer more than half the time.
 

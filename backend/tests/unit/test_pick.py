@@ -162,8 +162,9 @@ def test_the_worker_loads_the_models_before_the_first_mix(model_there, monkeypat
     loaded = []
     monkeypatch.setattr(pick, "load_scorer", loaded.append)
     monkeypatch.setattr(pick, "load_muq", loaded.append)
+    monkeypatch.setattr(pick, "default_device", lambda: "cpu")  # the real one needs torch
     pick.warm_up()
-    assert loaded == [pick.model_path(), pick.default_device()]
+    assert loaded == [pick.model_path(), "cpu"]
     monkeypatch.setattr(pick, "load_muq", lambda device: 1 / 0)
     pick.warm_up()  # no internet, for example: the worker still starts
     assert "can't be loaded" in caplog.text
@@ -361,13 +362,16 @@ def test_blind_test_from_clips_to_result(blind):
     result = json.loads(blind_test.RESULT.read_text())
     assert (result["model"], result["rules"]) == (len(key), 0)
     assert result["places"]["different"] == len(key)
-    with pytest.raises(SystemExit, match="has answers"):
-        blind_test.make_clips(songs, 6)
+    # The same test again gives the same result, but another test never replaces it.
+    blind_test.report()
+    blind_test.write_csv(blind_test.sheet(), [row | {"better": "0"} for row in rows])
+    with pytest.raises(SystemExit, match="another test"):
+        blind_test.report()
+    assert json.loads(blind_test.RESULT.read_text()) == result
 
 
-def test_blind_test_stops_when_the_model_fails_and_leaves_no_old_sheet(blind, monkeypatch):
+def test_blind_test_stops_when_the_model_fails_and_leaves_no_sheet(blind, monkeypatch):
     songs, _ = blind
-    blind_test.make_clips(songs, 2)
     monkeypatch.setattr(pick, "sound_scores", lambda *args: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         blind_test.make_clips(songs, 2)
@@ -376,15 +380,28 @@ def test_blind_test_stops_when_the_model_fails_and_leaves_no_old_sheet(blind, mo
 
 @pytest.mark.parametrize(
     "save",
-    ["number;better;notes\np01;1;\n", "number\tbetter\np01\t1\n", "\ufeffnumber,better\np01,1\n"],
+    [
+        "number,better,notes\np01,1,\np02,2,\n",
+        "number,better,notes\np01,,the first\np02,,the second\n",  # answers in the notes
+        "number\tbetter\np01\t1\n",
+        "",
+        None,  # the sheet was renamed
+    ],
 )
-def test_blind_test_never_deletes_answers_from_a_spreadsheet(blind, save):
+def test_blind_test_never_replaces_a_test(blind, save):
     songs, _ = blind
     blind_test.make_clips(songs, 2)
-    blind_test.sheet().write_text(save, encoding="utf-8")
-    with pytest.raises(SystemExit, match="has answers"):
-        blind_test.make_clips(songs, 2)
-    assert blind_test.sheet().exists() and blind_test.hidden("key.csv").exists()
+    if save is None:
+        blind_test.sheet().unlink()
+    else:
+        blind_test.sheet().write_text(save)
+    clip = blind_test.CLIPS / "p01-1.mp3"
+    clip.touch()
+    key = blind_test.hidden("key.csv").read_text()
+    with pytest.raises(SystemExit, match="rename that folder"):
+        blind_test.make_clips(songs, 1)
+    assert clip.exists() and blind_test.hidden("key.csv").read_text() == key
+    assert blind_test.sheet().exists() == (save is not None)
 
 
 @pytest.mark.parametrize("comma, encoding", [(",", "utf-8-sig"), (";", "utf-8")])
@@ -397,11 +414,9 @@ def test_blind_report_reads_a_sheet_from_a_spreadsheet(blind, comma, encoding):
     assert json.loads(blind_test.RESULT.read_text())["equal"] == 2
 
 
-def test_blind_test_keeps_a_sheet_it_cannot_read(blind):
+def test_blind_report_says_how_to_save_a_sheet_it_cannot_read(blind):
     songs, _ = blind
     blind_test.make_clips(songs, 2)
     blind_test.sheet().write_text("number,better,notes\np01,1,по-добре\n", encoding="cp1251")
-    for step in (blind_test.report, lambda: blind_test.make_clips(songs, 2)):
-        with pytest.raises(SystemExit, match="UTF-8"):
-            step()
-    assert blind_test.sheet().exists()
+    with pytest.raises(SystemExit, match="UTF-8"):
+        blind_test.report()
