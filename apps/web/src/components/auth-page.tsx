@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 import { postJson } from '@/lib/api';
 import { safeNext } from '@/lib/format';
+import { meQuery } from '@/lib/queries';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
 import { Field } from './field';
@@ -38,6 +39,10 @@ export function AuthPage({ mode }: { mode: keyof typeof TEXT }) {
     mutationFn: async (account: { email: string; password: string }) => {
       if (mode === 'register') await postJson('/auth/register', account);
       await postJson('/auth/login', account); // sets the login cookies
+      // Without this check, a browser that drops them comes back here and nobody knows why.
+      if ((await client.fetchQuery({ ...meQuery, staleTime: 0 })) === null) {
+        throw new Error('Your browser did not save the login. Allow cookies and log in again.');
+      }
     },
     onError: () => {
       sending.current = false;
