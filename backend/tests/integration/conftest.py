@@ -76,7 +76,7 @@ def analysed(monkeypatch):
             file=str(path), duration_s=200.0, genre_group=genre_group, bpm=124.0, offset_s=0.1,
             steady_tempo=True, grid_error_ms=5.0, octave_fix="none", downbeat_agreement=1.0,
             key="A minor", camelot="8A", key_confidence=0.9, lufs=-9.5, peak_db=0.0,
-            beats=[0.1], downbeats=[0.1], bars=[0.1], phrases=[0.1],
+            beats=[0.1], downbeats=[0.1], bars=[0.1] * 24, phrases=[0.1],
         )  # fmt: skip
 
     def fake_preview(analysis, path):

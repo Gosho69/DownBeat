@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from downbeat.api.deps import CurrentUser, Db, Id, sound
-from downbeat.api.mixes import check_disk, check_waiting
+from downbeat.api.mixes import check_disk, check_mixable, check_waiting
 from downbeat.api.schemas import (
     ChoiceIn,
     OptionOut,
@@ -149,8 +149,7 @@ def make_mixes(set_id: Id, db: Db, user: CurrentUser) -> SetOut:
     if not missing:
         return get_set(set_id, db, user)
     for track in [content.tracks[j] for i in missing for j in (i, i + 1)]:
-        if track.status != "ready":
-            raise HTTPException(409, f"{track.title} is not analysed yet")
+        check_mixable(track)
     check_disk()
     check_waiting(db, user)  # one place is enough for all of them, a set has at most nine
     tracks = content.tracks
