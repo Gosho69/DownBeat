@@ -57,7 +57,17 @@ test('the login page only sends people to our own pages', () => {
   assert.equal(safeNext('/library?q=house&mine=1'), '/library?q=house&mine=1');
   assert.equal(safeNext('/studio?a=12&b=34'), '/studio?a=12&b=34');
   assert.equal(safeNext('/studio/5'), '/studio/5');
-  for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\\evil.com', '/login']) {
+  assert.equal(safeNext('/sets'), '/sets');
+  assert.equal(safeNext('/sets/7'), '/sets/7');
+  for (const bad of [
+    null,
+    '',
+    'https://evil.com',
+    '//evil.com',
+    '/\\evil.com',
+    '/login',
+    '/settings',
+  ]) {
     assert.equal(safeNext(bad), '/library');
   }
 });

@@ -4,14 +4,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import type { Track } from '@downbeat/shared';
-import { ApiError } from '@/lib/api';
+import { isMissing } from '@/lib/api';
 import { deckId, studioUrl } from '@/lib/format';
-import { createMix, matchesQuery, trackQuery } from '@/lib/queries';
+import { createMix, trackQuery } from '@/lib/queries';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
+import { MatchingSongs } from './matching-songs';
 import { MixList } from './mix-list';
 import { SearchBox } from './search-box';
-import { TrackList, TrackRows } from './track-list';
+import { TrackList } from './track-list';
 import type { Choice } from './track-row';
 import { TrackStatus } from './track-status';
 
@@ -69,6 +70,11 @@ export function Studio() {
     setPicked(next);
     // Back up to the decks, because the list may belong to the other one now.
     (next === 'a' ? buttonA : buttonB).current!.focus();
+  }
+
+  function deckLabel({ id }: Track) {
+    if (id === a.id) return 'On deck A';
+    return id === b.id ? 'On deck B' : null;
   }
 
   const unread = [a, b].find((deck) => deck.error);
@@ -157,15 +163,11 @@ export function Studio() {
           key={active}
           letter={active === 'a' ? 'A' : 'B'}
           before={active === 'b' && a.track?.status === 'ready' ? a.track : null}
-          choice={{ a: a.id, b: b.id, onChoose: choose }}
+          choice={{ label: deckLabel, onChoose: choose }}
         />
       </div>
     </>
   );
-}
-
-function isMissing(error: Error | null): boolean {
-  return error instanceof ApiError && [404, 422].includes(error.status);
 }
 
 /** The song on a deck. An id that doesn't exist is the same as no song. */
@@ -258,26 +260,5 @@ function Songs({ letter, before, choice }: SongsProps) {
         />
       </div>
     </section>
-  );
-}
-
-function MatchingSongs({ before, choice }: { before: Track; choice: Choice }) {
-  const matches = useQuery(matchesQuery(before.id));
-  const title = `Goes well with ${before.title}`;
-  if (matches.data && matches.data.length > 0) {
-    const tracks = matches.data.map((match) => match.track);
-    return <TrackRows tracks={tracks} title={title} choice={choice} />;
-  }
-  return (
-    <div className="rounded-lg border border-card-edge bg-paper p-4 shadow-card sm:px-5">
-      <h3 className="mb-2 text-title font-semibold break-words">{title}</h3>
-      {matches.isPending && <p className="text-muted">Comparing with the library</p>}
-      {matches.isError && (
-        <ErrorNote message={matches.error.message} onRetry={() => matches.refetch()} />
-      )}
-      {matches.isSuccess && (
-        <p className="text-muted">No song in the library is close enough yet.</p>
-      )}
-    </div>
   );
 }

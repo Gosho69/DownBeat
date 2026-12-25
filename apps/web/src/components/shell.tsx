@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { logout as sendLogout } from '@/lib/api';
 import { endSession, meQuery } from '@/lib/queries';
 import { ErrorNote } from './error-note';
-import { LibraryIcon, LogOutIcon, StudioIcon } from './icons';
+import { LibraryIcon, LogOutIcon, SetsIcon, StudioIcon } from './icons';
 import { Logo } from './logo';
 import { UploadProvider } from './upload-provider';
 
@@ -60,6 +60,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 const PAGES = [
   { href: '/library', name: 'Library', icon: LibraryIcon, inside: /^\/(library|tracks)\b/ },
   { href: '/studio', name: 'Studio', icon: StudioIcon, inside: /^\/studio\b/ },
+  { href: '/sets', name: 'Sets', icon: SetsIcon, inside: /^\/sets\b/ },
 ];
 
 type SidebarProps = {
@@ -80,14 +81,14 @@ function Sidebar({ email, pathname, logout }: SidebarProps) {
       {/* On a phone the pages get a line of their own under the logo. */}
       <nav
         aria-label="Main"
-        className="order-last grid w-full grid-cols-2 gap-2 sm:order-none sm:flex sm:w-auto lg:flex-col lg:gap-1"
+        className="order-last grid w-full grid-cols-3 gap-2 sm:order-none sm:flex sm:w-auto lg:flex-col lg:gap-1"
       >
         {PAGES.map(({ href, name, icon: PageIcon, inside }) => (
           <Link
             key={href}
             href={href}
             aria-current={pathname === href ? 'page' : inside.test(pathname) ? 'true' : undefined}
-            className="relative flex h-11 items-center gap-3 rounded-md border border-transparent px-3 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm hover:bg-raised aria-[current]:border-card-edge aria-[current]:bg-paper aria-[current]:font-semibold aria-[current]:shadow-card aria-[current]:before:bg-main-strong"
+            className="relative flex h-11 items-center gap-2 rounded-md border border-transparent px-2.5 sm:gap-3 sm:px-3 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm hover:bg-raised aria-[current]:border-card-edge aria-[current]:bg-paper aria-[current]:font-semibold aria-[current]:shadow-card aria-[current]:before:bg-main-strong"
           >
             <PageIcon />
             {name}
