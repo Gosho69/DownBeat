@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Button } from '@/components/button';
 import { Card, Row } from '@/components/card';
+import { ErrorNote } from '@/components/error-note';
 import { ChevronLeftIcon } from '@/components/icons';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
-import { logout, serverAnswers } from '@/lib/api';
+import { serverAnswers } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { useSession } from '@/lib/session';
+import { getLibrary, logOut, sync, useLibrary } from '@/lib/sync';
 import { colors, space } from '@/lib/theme';
 
 const SERVER_TEXT = {
@@ -54,9 +56,49 @@ export default function Settings() {
         {server === 'no' && (
           <Button title="Check the server again" onPress={() => setServer('checking')} />
         )}
-        <Button kind="danger" title="Log out" onPress={logout} />
+        <LogOut />
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * Logging out deletes what is on the phone. If some changes can't be sent first, this asks, because
+ * nobody could bring them back.
+ */
+function LogOut() {
+  const { unsent } = useLibrary();
+  const [step, setStep] = useState<'start' | 'sending' | 'ask'>('start');
+
+  async function start() {
+    if (getLibrary().unsent > 0) {
+      setStep('sending');
+      await sync();
+    }
+    if (getLibrary().unsent > 0) setStep('ask');
+    else logOut();
+  }
+
+  if (step === 'ask' && unsent > 0) {
+    const changes = unsent === 1 ? '1 change is' : `${unsent} changes are`;
+    return (
+      <>
+        <ErrorNote
+          message={`${changes} not on the server yet. If you log out now, you lose them.`}
+        />
+        <Button title="Stay logged in" onPress={() => setStep('start')} />
+        <Button kind="danger" title="Log out and lose them" onPress={logOut} />
+      </>
+    );
+  }
+  const sending = step === 'sending';
+  return (
+    <Button
+      kind="danger"
+      title={sending ? 'Sending your changes' : 'Log out'}
+      disabled={sending}
+      onPress={start}
+    />
   );
 }
 
