@@ -266,7 +266,7 @@ test('a refused action is dropped and the next ones are sent', async () => {
 });
 
 test.each([429, 503])('after a %i the action is kept and sent again', async (status) => {
-  network = () => ({ status });
+  network = () => ({ status, body: { detail: 'Try again later' } });
   phone.act(keep(0));
   await phone.sync();
   expect(view()).toMatchObject({ unsent: 1, offline: true });
@@ -300,6 +300,18 @@ test('when the phone is full, a sync ends, and the next one makes up for it', as
   await phone.sync();
   expect(view().unsent).toBe(0);
   expect(inbox()).toEqual([0]);
+});
+
+test('logging out works when the phone is full', async () => {
+  await phone.sync();
+  const log = jest.spyOn(console, 'error').mockImplementation();
+  const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
+    throw new Error('database or disk is full');
+  });
+  phone.logOut();
+  expect(session.getSession()).toBeNull();
+  full.mockRestore();
+  log.mockRestore();
 });
 
 test('when the login ends, the changes wait for the same user and nobody else', async () => {
@@ -336,6 +348,17 @@ test('logging out during a sync deletes everything, and the late answer changes 
   expect(inbox()).toEqual([0]); // what the server has got
   restart();
   expect(inbox()).toEqual([0]);
+});
+
+test('logging out while the songs are on their way leaves nothing behind', async () => {
+  const release = holdAnswers();
+  const syncing = phone.sync();
+  await tick();
+  phone.logOut();
+  release();
+  await syncing;
+  session.setSession(login(USER));
+  expect(view().state.deck).toBeNull();
 });
 
 test('new songs come only at the first start and when the user asks', async () => {

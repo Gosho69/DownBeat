@@ -229,7 +229,11 @@ function withNewDeck({ snapshot, outbox, view }: Library, songs: Track[]): State
 /** Log out and delete everything of this user, also what was not sent yet. */
 export function logOut() {
   const mine = current();
-  if (mine) deleteAll(mine.userId);
+  try {
+    if (mine) deleteAll(mine.userId);
+  } catch (error) {
+    console.error(error); // a full phone can't delete either, but nobody else can see what is left
+  }
   library = null;
   logout();
 }
