@@ -11,7 +11,6 @@ import {
   deleteSet,
   exportSet,
   makeTransitions,
-  mixSoundQuery,
   renameSet,
   saveChoice,
   saveSongs,
@@ -20,6 +19,7 @@ import {
 } from '@/lib/queries';
 import { createSetEdits, setEditKey } from '@/lib/set-edits';
 import {
+  fullMixVersion,
   isLocked,
   mainAction,
   MAX_SONGS,
@@ -32,26 +32,30 @@ import {
 import { AddSongs } from './add-songs';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
-import { FullMix, useFullMix } from './full-mix';
+import { FullMix, type FullMixHandle } from './full-mix';
 import { AlertIcon, ArrowLeftIcon, SpinnerIcon } from './icons';
 import { Numbers } from './numbers';
 import { SetSongs } from './set-songs';
 import { DeleteButton, SetTitle } from './set-title';
-import { usePlayer } from './use-player';
+import { usePreview } from './use-preview';
 
 export function SetPage({ id }: { id: number }) {
   const router = useRouter();
   const client = useQueryClient();
   const saving = useIsMutating({ mutationKey: setEditKey(id) }) > 0;
+  // A ref changes at once. remove.isPending would still be false for a very quick second click.
+  const sending = useRef(false);
   const remove = useMutation({
     mutationFn: () => deleteSet(id),
     scope: { id: `set-${id}` }, // after the changes that are still on their way
+    networkMode: 'always', // offline it fails at once, instead of waiting without a word
     onSuccess: () => {
       client.setQueryData<DjSetSummary[]>(setsQuery.queryKey, (sets) =>
         sets?.filter((set) => set.id !== id),
       );
-      // Someone who comes back to this address asks the server again.
-      client.invalidateQueries({ queryKey: setQuery(id).queryKey, refetchType: 'none' });
+    },
+    onError: () => {
+      sending.current = false;
     },
   });
   const removed = remove.isPending || remove.isSuccess;
@@ -78,7 +82,8 @@ export function SetPage({ id }: { id: number }) {
         <SetView
           set={set}
           onDelete={() => {
-            if (removed) return;
+            if (sending.current) return;
+            sending.current = true;
             // Passed here and not above, so that nobody is taken away from another page.
             remove.mutate(undefined, { onSuccess: () => router.push('/sets') });
           }}
@@ -110,9 +115,6 @@ function hasLostFocus(): boolean {
   return document.activeElement === document.body;
 }
 
-/** The preview of one transition: which mix, and which of its options. */
-export type Preview = { mixId: number; number: number };
-
 function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
   const client = useQueryClient();
   const [error, setError] = useState<Error | null>(null);
@@ -128,31 +130,8 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
   const action = mainAction(set);
 
   // Two players, so that the full mix keeps its place. Starting one pauses the other.
-  const fullMix = useFullMix(set);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  // A transition that is gone, or that has another option now, takes its sound along.
-  const isThere = set.transitions.some(
-    ({ mix_id, choice }) => mix_id === preview?.mixId && choice === preview?.number,
-  );
-  const previewSound = useQuery({
-    ...mixSoundQuery(preview?.mixId ?? 0, preview?.number ?? 0),
-    enabled: isThere,
-  });
-  const previewPlayer = usePlayer(isThere ? previewSound.data : undefined);
-  const previewLoading = isThere && previewPlayer.waiting && !previewSound.isError;
-
-  function togglePreview(next: Preview) {
-    const isSame = isThere && next.mixId === preview?.mixId;
-    if (isSame && (previewPlayer.playing || previewLoading)) return previewPlayer.pause();
-    fullMix.player.pause();
-    if (!isSame) {
-      previewPlayer.stop();
-      setPreview(next);
-    } else if (previewSound.isError) {
-      previewSound.refetch();
-    }
-    previewPlayer.play();
-  }
+  const preview = usePreview(set.transitions);
+  const fullMix = useRef<FullMixHandle>(null);
 
   // What to focus when the page has the new songs and the button that was clicked is gone.
   const focusNext = useRef<string | null>(null);
@@ -164,10 +143,9 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
   }, [set.tracks]);
 
   // The button goes away when the full mix is ready. Someone who waited on it gets the player.
-  const mixPanel = useRef<HTMLElement>(null);
   const wasLocked = useRef(locked);
   useEffect(() => {
-    if (wasLocked.current && !locked && hasLostFocus()) mixPanel.current?.focus();
+    if (wasLocked.current && !locked && hasLostFocus()) fullMix.current?.focus();
     wasLocked.current = locked;
   }, [locked]);
 
@@ -224,15 +202,14 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
 
   return (
     <>
-      <audio {...previewPlayer.audioProps} />
-      <audio {...fullMix.player.audioProps} />
+      <audio {...preview.audioProps} />
       <p role="status" className="sr-only">
         {message}
       </p>
       {/* Always here, because screen readers only announce changes inside an element they know. */}
       <p role="status" className="sr-only">
         {action?.working && action.label}
-        {set.status === 'ready' && 'The full mix is ready'}
+        {!action && 'The full mix is ready'}
       </p>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-4 lg:flex-nowrap">
@@ -245,7 +222,7 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
             )
           }
         >
-          <DeleteButton disabled={locked} onDelete={onDelete} />
+          <DeleteButton onDelete={onDelete} />
         </SetTitle>
         {action && (
           <Button
@@ -282,12 +259,12 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
       </div>
 
       <div className="mt-6 flex flex-col gap-6">
-        {set.status === 'ready' && (
+        {!action && (
           <FullMix
-            ref={mixPanel}
+            key={fullMixVersion(set)} // another mix starts from the beginning
+            ref={fullMix}
             set={set}
-            fullMix={fullMix}
-            onPlay={previewPlayer.pause}
+            onPlay={preview.pause}
             onMakeAgain={makeFullMix}
           />
         )}
@@ -295,17 +272,7 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
           <SetSongs
             set={set}
             locked={locked}
-            preview={
-              isThere && preview
-                ? {
-                    ...preview,
-                    playing: previewPlayer.playing,
-                    loading: previewLoading,
-                    unplayable: previewPlayer.unplayable,
-                    error: previewSound.error,
-                  }
-                : null
-            }
+            preview={preview}
             onMove={move}
             onRemove={removeSong}
             onChoose={(index, number) =>
@@ -314,7 +281,10 @@ function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
                 () => saveChoice(set.id, index, number),
               )
             }
-            onTogglePreview={togglePreview}
+            onTogglePreview={(next) => {
+              fullMix.current?.pause();
+              preview.toggle(next);
+            }}
           />
         )}
         {undo && (

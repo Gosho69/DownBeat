@@ -31,7 +31,7 @@ export function AddSongs({ songs, onAdd }: Props) {
       ) : (
         <>
           <SearchBox search={search} onSearch={setSearch} />
-          {showMatches && <MatchingSongs before={last} choice={choice} />}
+          {showMatches && <MatchingSongs before={last} choice={choice} leaveOut={songs} />}
           <div>
             <TrackList
               search={search}

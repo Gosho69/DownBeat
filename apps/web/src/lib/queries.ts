@@ -160,6 +160,7 @@ export const setQuery = (id: number) =>
   queryOptions({
     queryKey: setKey(id),
     queryFn: () => getJson<DjSet>(`/sets/${id}`),
+    staleTime: 0, // it may have changed in another tab
     refetchInterval: (query: Query<DjSet>) =>
       query.state.data && isSetUnfinished(query.state.data) ? POLL_MS : false,
   });
@@ -168,19 +169,34 @@ export const setQuery = (id: number) =>
 export const fullMixQuery = (id: number, version: string) =>
   queryOptions({
     queryKey: ['full-mix', id, version],
-    queryFn: async ({ signal }) => (await api(`/sets/${id}/audio`, { signal })).blob(),
+    queryFn: async ({ client, signal }) => {
+      try {
+        return await (await api(`/sets/${id}/audio`, { signal })).blob();
+      } catch (error) {
+        // The set was changed in another tab, so this page shows an old one.
+        if (error instanceof ApiError && error.status === 409) {
+          client.invalidateQueries({ queryKey: setKey(id) });
+        }
+        throw error;
+      }
+    },
     staleTime: Infinity,
     gcTime: 0, // up to 200 MB, so it is dropped when the page closes
   });
 
-export async function createSet(client: QueryClient): Promise<DjSet> {
+export async function createSet(): Promise<DjSet> {
   // Asked again, because the list on the page can miss a set that was just made.
-  const sets = await client.fetchQuery(setsQuery);
+  const sets = await getJson<DjSetSummary[]>('/sets');
   return (await postJson('/sets', { name: nextName(sets) })).json();
 }
 
 export async function deleteSet(id: number): Promise<void> {
-  await api(`/sets/${id}`, { method: 'DELETE' });
+  try {
+    await api(`/sets/${id}`, { method: 'DELETE' });
+  } catch (error) {
+    // Deleted in another tab already is fine too.
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
 }
 
 export async function renameSet(id: number, name: string): Promise<DjSet> {

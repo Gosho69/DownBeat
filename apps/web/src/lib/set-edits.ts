@@ -33,6 +33,7 @@ export function createSetEdits(
   const observer = new MutationObserver(client, {
     mutationKey: setEditKey(id),
     scope: { id: `set-${id}` },
+    networkMode: 'always', // offline it fails at once, or an unsaved change would look saved
     mutationFn: async (send: Send) => (failed ? null : send()),
     onSuccess: (answer) => {
       if (answer) saved = answer;

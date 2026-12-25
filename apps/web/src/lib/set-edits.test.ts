@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import type { DjSet } from '@downbeat/shared';
 import { createSetEdits, setKey } from './set-edits.ts';
 
@@ -102,4 +102,18 @@ test('after an error the page shows what the server has, and later edits work', 
   requests[2].answer('abe');
   await tick();
   assert.equal(shown(), 'abe');
+});
+
+test('an edit without a network fails at once, and does not look saved', async () => {
+  onlineManager.setOnline(false);
+  try {
+    add('b');
+    await tick();
+    requests[0].fail();
+    await tick();
+    assert.equal(shown(), 'a');
+    assert.equal(errors.at(-1)?.message, 'no server');
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });

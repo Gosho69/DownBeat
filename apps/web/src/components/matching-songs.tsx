@@ -7,12 +7,16 @@ import { ErrorNote } from './error-note';
 import { TrackRows } from './track-list';
 import type { Choice } from './track-row';
 
+type Props = { before: Track; choice: Choice; leaveOut?: Track[] };
+
 /** The songs that go well after `before`, the best first. */
-export function MatchingSongs({ before, choice }: { before: Track; choice: Choice }) {
+export function MatchingSongs({ before, choice, leaveOut = [] }: Props) {
   const matches = useQuery(matchesQuery(before.id));
   const title = `Goes well with ${before.title}`;
-  if (matches.data && matches.data.length > 0) {
-    const tracks = matches.data.map((match) => match.track);
+  const tracks = matches.data
+    ?.map((match) => match.track)
+    .filter((track) => !leaveOut.some(({ id }) => id === track.id));
+  if (tracks && tracks.length > 0) {
     return <TrackRows tracks={tracks} title={title} choice={choice} />;
   }
   return (
@@ -23,7 +27,11 @@ export function MatchingSongs({ before, choice }: { before: Track; choice: Choic
         <ErrorNote message={matches.error.message} onRetry={() => matches.refetch()} />
       )}
       {matches.isSuccess && (
-        <p className="text-muted">No song in the library is close enough yet.</p>
+        <p className="text-muted">
+          {matches.data.length > 0
+            ? 'The closest songs are in the set already.'
+            : 'No song in the library is close enough yet.'}
+        </p>
       )}
     </div>
   );

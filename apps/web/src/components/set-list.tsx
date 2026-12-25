@@ -19,7 +19,8 @@ export function SetList() {
   // A ref changes at once. create.isPending would still be false for a very quick second click.
   const sending = useRef(false);
   const create = useMutation({
-    mutationFn: () => createSet(client),
+    mutationFn: createSet,
+    networkMode: 'always', // offline it fails at once, instead of waiting without a word
     onSuccess: (set) => client.setQueryData(setQuery(set.id).queryKey, set),
     onError: () => {
       sending.current = false;

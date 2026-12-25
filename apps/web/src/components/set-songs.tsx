@@ -8,21 +8,14 @@ import { ErrorNote } from './error-note';
 import { INPUT } from './field';
 import { AlertIcon, ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, CloseIcon } from './icons';
 import { Numbers } from './numbers';
-import type { Preview } from './set-page';
 import { TrackStatus } from './track-status';
 import { AiTag, FitBadge, PlanButton } from './transition-list';
-
-type PreviewState = Preview & {
-  playing: boolean;
-  loading: boolean;
-  unplayable: boolean;
-  error: Error | null;
-};
+import type { Preview, usePreview } from './use-preview';
 
 type Props = {
   set: DjSet;
   locked: boolean; // the full mix is being made, so nothing can be changed
-  preview: PreviewState | null; // the transition that was played last
+  preview: ReturnType<typeof usePreview>;
   onMove: (song: Track, step: -1 | 1) => void;
   onRemove: (song: Track) => void;
   onChoose: (index: number, number: number | null) => void;
@@ -43,7 +36,7 @@ export function SetSongs({ set, locked, preview, onMove, onRemove, ...actions }:
           Songs and transitions
         </h2>
         {isAi && <AiTag />}
-        <span className="ml-auto text-muted">
+        <span className="ml-auto whitespace-nowrap text-muted">
           <Numbers text={`${songs.length} of ${MAX_SONGS}`} />
         </span>
       </div>
@@ -59,9 +52,9 @@ export function SetSongs({ set, locked, preview, onMove, onRemove, ...actions }:
                 {track.artist && <span className="block truncate text-muted">{track.artist}</span>}
               </span>
               {/* On a phone the numbers and buttons go under the title. */}
-              <span className="flex w-full items-center justify-between gap-x-1 pl-10 sm:w-auto sm:gap-x-4 sm:pl-0">
+              <span className="flex w-full flex-wrap items-center gap-x-1 pl-10 sm:w-auto sm:flex-nowrap sm:gap-x-4 sm:pl-0">
                 <SongNumbers track={track} />
-                <span className="-mr-2 flex">
+                <span className="-mr-2 ml-auto flex">
                   <IconButton
                     label={`Move ${track.title} up`}
                     disabled={locked}
@@ -156,7 +149,7 @@ type LineProps = {
   transition: Transition;
   names: string; // of both songs, for screen readers
   canChoose: boolean;
-  preview: PreviewState | null;
+  preview: ReturnType<typeof usePreview>;
   onChoose: (number: number | null) => void;
   onTogglePreview: (preview: Preview) => void;
 };
@@ -165,7 +158,7 @@ function TransitionLine(props: LineProps) {
   const { transition, names, canChoose, preview, onChoose, onTogglePreview } = props;
   const { mix_id, status, error, problems, options, picked } = transition;
   const chosen = chosenOption(transition);
-  const current = preview !== null && preview.mixId === mix_id ? preview : null;
+  const current = mix_id !== null && preview.mixId === mix_id ? preview : null;
   return (
     <div className="border-t border-rule bg-paper-2 py-2.5 pr-4 pl-14 sm:pr-5 sm:pl-15">
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">

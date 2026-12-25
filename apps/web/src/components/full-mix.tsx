@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useImperativeHandle, useRef, useState } from 'react';
 import type { DjSet } from '@downbeat/shared';
 import { isMissing } from '@/lib/api';
 import { formatTime } from '@/lib/format';
@@ -14,35 +14,31 @@ import { usePlayer } from './use-player';
 
 const KEY_STEP_S = 5;
 
-/** The sound of the full mix. It is large, so it is only loaded for Play or Download. */
-export function useFullMix(set: DjSet) {
-  const client = useQueryClient();
-  const version = fullMixVersion(set);
-  const [wanted, setWanted] = useState<string | null>(null);
-  const query = fullMixQuery(set.id, version);
-  const isReady = set.status === 'ready';
-  const sound = useQuery({ ...query, enabled: isReady && wanted === version });
-  const player = usePlayer(isReady ? sound.data : undefined);
-  return {
-    sound,
-    player,
-    want: () => setWanted(version),
-    /** The same download as the one for the player, if that is running or done. */
-    load: () => client.fetchQuery(query),
-  };
-}
+/** What the page can do with the player from outside. */
+export type FullMixHandle = { pause: () => void; focus: () => void };
 
 type Props = {
-  ref: React.Ref<HTMLElement>;
+  ref: React.Ref<FullMixHandle>;
   set: DjSet;
-  fullMix: ReturnType<typeof useFullMix>;
   onPlay: () => void;
   onMakeAgain: () => void;
 };
 
-/** The console with the finished mix: the player, where each song starts, and the download. */
-export function FullMix({ ref, set, fullMix, onPlay, onMakeAgain }: Props) {
-  const { sound, player, want, load } = fullMix;
+/**
+ * The console with the finished mix: the player, where each song starts, and the download. It is
+ * only on the page while there is a full mix, so a change to the set also ends the player.
+ */
+export function FullMix({ ref, set, onPlay, onMakeAgain }: Props) {
+  const client = useQueryClient();
+  const query = fullMixQuery(set.id, fullMixVersion(set));
+  const [wanted, setWanted] = useState(false); // it is large, so only for Play or Download
+  const sound = useQuery({ ...query, enabled: wanted });
+  const player = usePlayer(sound.data);
+  const panel = useRef<HTMLElement>(null);
+  useImperativeHandle(ref, () => ({
+    pause: player.pause,
+    focus: () => panel.current!.focus(),
+  }));
   const [downloading, setDownloading] = useState(false);
   const loading = player.waiting && !sound.isError;
   const duration = set.duration_s ?? 0;
@@ -52,7 +48,7 @@ export function FullMix({ ref, set, fullMix, onPlay, onMakeAgain }: Props) {
   function toggle() {
     if (player.playing || loading) return player.pause();
     onPlay();
-    want();
+    setWanted(true);
     if (sound.isError) sound.refetch();
     player.play();
   }
@@ -61,9 +57,10 @@ export function FullMix({ ref, set, fullMix, onPlay, onMakeAgain }: Props) {
     if (downloading) return;
     setDownloading(true);
     if (sound.isError) player.pause(); // or a Play that failed before would start now
-    want();
+    setWanted(true);
     try {
-      saveFile(await load(), `${set.name}.mp3`);
+      // The same download as the one for the player, if that is running or done.
+      saveFile(await client.fetchQuery(query), `${set.name}.mp3`);
     } catch {
       // The error is in `sound` too, and shown below.
     }
@@ -72,11 +69,12 @@ export function FullMix({ ref, set, fullMix, onPlay, onMakeAgain }: Props) {
 
   return (
     <section
-      ref={ref}
+      ref={panel}
       tabIndex={-1}
       aria-label="Full mix"
       className="rounded-xl border border-console-rule bg-console p-4 sm:p-6"
     >
+      <audio {...player.audioProps} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <Button
           kind="primary"

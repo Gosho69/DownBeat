@@ -67,19 +67,17 @@ export function SetTitle({ name, onRename, children }: Props) {
   );
 }
 
-const QUIET_BUTTON =
-  'h-11 rounded-md px-3 font-semibold text-muted hover:text-text disabled:text-control-edge';
-
-type DeleteProps = { disabled: boolean; onDelete: () => void };
+const QUIET_BUTTON = 'h-11 rounded-md px-3 font-semibold text-muted hover:text-text';
 
 /** A set can't be brought back, so this takes a second click. Going elsewhere takes it back. */
-export function DeleteButton({ disabled, onDelete }: DeleteProps) {
+export function DeleteButton({ onDelete }: { onDelete: () => void }) {
   const [sure, setSure] = useState(false);
   return (
     <button
       type="button"
-      disabled={disabled}
       onBlur={() => setSure(false)}
+      // Holding Enter clicks again and again. Only the first one counts.
+      onKeyDown={(event) => event.repeat && event.preventDefault()}
       onClick={(event) => {
         if (event.detail > 1) return; // the second click of a double-click is no answer
         if (sure) return onDelete();
