@@ -13,7 +13,8 @@ const MAX_NAME = 60;
 /** What is wrong with a name, or nothing. */
 export function nameProblem(name: string): string | undefined {
   const { length } = [...name.trim()]; // counts an emoji as one, like Python does
-  if (length === 0) return 'Give the crate a name.';
+  // Pasted text can be only invisible characters. The same rule as VISIBLE in schemas.py.
+  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(name)) return 'Give the crate a name.';
   if (length > MAX_NAME) return `Use at most ${MAX_NAME} characters. This has ${length}.`;
 }
 
