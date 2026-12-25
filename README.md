@@ -135,8 +135,8 @@ same moves, so the app doesn't show them. It learned to hear mistakes in a mix. 
 finds better places is not known yet.
 
 The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt`. MuQ (about 1.3
-GB) is downloaded with the first mix. If the file or MuQ is missing, or the beats of the two songs
-can't be matched, the rules decide alone.
+GB) is downloaded when the worker starts. If the file or MuQ is missing, or the beats of the two
+songs can't be matched, the rules decide alone.
 
 On an M4 Pro the setting adds about 14 seconds to a mix (median of 12 pairs of songs), and about
 30 to the first one after the worker starts. Probably about two thirds of that is rendering the
@@ -150,6 +150,10 @@ To hear if MixScorer chooses better than the rules, analyse about 30 of your own
 make blind-test     # pairs of mixes in data/checks/blind/, fill in all of sheet.csv there
 make blind-report   # after that: whose mixes you liked better
 ```
+
+The test has 20 pairs. If all have a clear answer, one side needs 15 of them. That is little: if
+you really preferred MixScorer in 70% of all mixes, the test would still miss it more than half
+the time. So without a clear win the rules stay, but that doesn't prove they are better.
 
 ## Test and lint
 

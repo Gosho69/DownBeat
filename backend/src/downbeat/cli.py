@@ -62,7 +62,7 @@ def mix_command(args: argparse.Namespace) -> None:
             tracks.append(track)
         problems = match_problems(*tracks)
         print(f"Not recommended: {', '.join(problems)}." if problems else "Good match.")
-        plans = pick_by_sound(*tracks, build_variants(*tracks))
+        plans = pick_by_sound(*tracks, build_variants(*tracks), args.device)
         paths = write_variants(*tracks, plans, out_dir)
     except (AudioError, MixError) as e:
         sys.exit(f"Can't mix these tracks: {e}")

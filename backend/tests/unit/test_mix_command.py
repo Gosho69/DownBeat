@@ -41,6 +41,16 @@ def test_mix_uses_saved_analyses(track, tmp_path, run, capsys):
     assert "Good match." in out
 
 
+def test_mix_passes_the_device_to_mixscorer(track, tmp_path, run, monkeypatch):
+    devices = []
+    monkeypatch.setattr(
+        "downbeat.cli.pick_by_sound", lambda a, b, plans, device: devices.append(device) or plans
+    )
+    a, b = (saved_track(track, tmp_path, name, 24) for name in "ab")
+    run(a, b, "--device", "cpu")
+    assert devices == ["cpu"]
+
+
 def test_mix_says_why_it_failed(track, tmp_path, run):
     a, b = saved_track(track, tmp_path, "a", 24), saved_track(track, tmp_path, "b", 10)
     with pytest.raises(SystemExit, match="only 10 bars, need 24"):

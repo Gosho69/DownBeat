@@ -101,8 +101,12 @@ def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None) -> 
 
 
 def read_csv(path: Path) -> list[dict]:
-    with path.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    with path.open(newline="", encoding="utf-8-sig") as f:  # Excel puts a mark at the start
+        header = f.readline()
+        f.seek(0)
+        # Numbers and Excel use semicolons where the comma is the decimal sign.
+        semicolons = ";" in header and "," not in header
+        return list(csv.DictReader(f, delimiter=";" if semicolons else ","))
 
 
 def safe_name(text: str, max_len: int = 80) -> str:

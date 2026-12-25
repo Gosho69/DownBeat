@@ -104,7 +104,9 @@ def test_the_best_sound_wins_and_the_rest_of_the_plan_follows(track, model_there
     a, b = track(), track(124)
     rules = build_variants(a, b)
     # It likes early exits, which the rules don't look at.
-    monkeypatch.setattr(pick, "sound_scores", lambda a, b, plans: [-p.exit_bar for p in plans])
+    monkeypatch.setattr(
+        pick, "sound_scores", lambda a, b, plans, device: [-p.exit_bar for p in plans]
+    )
     chosen = pick.pick_by_sound(a, b, rules)
     assert len(chosen) == 5 and within_limits(chosen)
     assert Counter(moves(p) for p in chosen) == Counter(moves(p) for p in rules)
@@ -138,7 +140,7 @@ def test_choose_takes_the_highest_score_that_keeps_the_five_different(track):
 def test_the_rules_keep_their_plan_when_it_sounds_best(track, model_there, monkeypatch):
     a, b = track(), track(124)
     rules = build_variants(a, b)
-    monkeypatch.setattr(pick, "sound_scores", lambda a, b, plans: [0.0] * len(plans))
+    monkeypatch.setattr(pick, "sound_scores", lambda a, b, plans, device: [0.0] * len(plans))
     chosen = pick.pick_by_sound(a, b, rules)
     assert [place(p) for p in chosen] == [place(p) for p in rules]
     assert [p.tutorial for p in chosen] == [p.tutorial for p in rules]
@@ -153,6 +155,20 @@ def test_it_is_off_unless_the_settings_turn_it_on(track, model_there, monkeypatc
     a, b = track(), track(124)
     plans = build_variants(a, b)
     assert pick.pick_by_sound(a, b, plans) is plans
+
+
+def test_the_worker_loads_the_models_before_the_first_mix(model_there, monkeypatch, caplog):
+    loaded = []
+    monkeypatch.setattr(pick, "load_scorer", loaded.append)
+    monkeypatch.setattr(pick, "load_muq", loaded.append)
+    pick.warm_up()
+    assert loaded == [pick.model_path(), pick.default_device()]
+    monkeypatch.setattr(pick, "load_muq", lambda device: 1 / 0)
+    pick.warm_up()  # no internet, for example: the worker still starts
+    assert "can't be loaded" in caplog.text
+    monkeypatch.setattr(pick.settings, "use_mixscorer", False)
+    monkeypatch.setattr(pick, "load_scorer", None)
+    pick.warm_up()
 
 
 def test_without_a_model_the_rules_decide(track, tmp_path, monkeypatch, caplog):
@@ -175,7 +191,7 @@ def test_if_the_model_fails_the_rules_decide(track, model_there, caplog):
 
 
 def test_the_time_limit_of_the_worker_still_stops_the_mix(track, model_there, monkeypatch):
-    def too_slow(a, b, plans):
+    def too_slow(a, b, plans, device):
         raise JobTimeoutException
 
     monkeypatch.setattr(pick, "sound_scores", too_slow)
@@ -202,7 +218,8 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
               for t in (a, b)}  # fmt: skip
     batches, rows = [], []
 
-    def fake_embed(clips):
+    def fake_embed(clips, device):
+        assert device == "cpu"
         batches.append(len(clips))
         return clips[:, 5000:5004]  # four samples say which clip this is
 
@@ -216,7 +233,7 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
     monkeypatch.setattr(model, "input_row", fake_row)
     monkeypatch.setattr(pick, "load_scorer", lambda path: (lambda x: x[:, 0], {"input": {}}))
     plans = [p for plan in build_variants(a, b) for p in (plan, *similar_plans(a, b, plan))]
-    assert pick.sound_scores(a, b, plans) == list(range(1, len(plans) + 1))
+    assert pick.sound_scores(a, b, plans, "cpu") == list(range(1, len(plans) + 1))
     assert max(batches) <= pick.BATCH < len(plans)
     sound_a, sound_b = sounds[a.file], sounds[b.file]
     for plan, (clips, numbers) in zip(plans, rows, strict=True):
@@ -235,7 +252,7 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
 def test_the_same_mix_is_only_rendered_once(track, model_there, monkeypatch):
     asked = []
     monkeypatch.setattr(
-        pick, "sound_scores", lambda a, b, plans: asked.extend(plans) or [0.0] * len(plans)
+        pick, "sound_scores", lambda a, b, plans, device: asked.extend(plans) or [0.0] * len(plans)
     )
     a, b = track(), track(124)
     pick.pick_by_sound(a, b, build_variants(a, b))
@@ -280,7 +297,9 @@ def blind(track, tmp_path, model_there, monkeypatch):
     """Four songs, and the mixes that the blind test writes, by file name."""
     songs = [track(bpm=120 + i, file=str(tmp_path / f"{i}.mp3")) for i in range(4)]
     written = {}
-    monkeypatch.setattr(pick, "sound_scores", lambda a, b, plans: [-p.exit_bar for p in plans])
+    monkeypatch.setattr(
+        pick, "sound_scores", lambda a, b, plans, device: [-p.exit_bar for p in plans]
+    )
     monkeypatch.setattr(blind_test, "ROOT", tmp_path)
     monkeypatch.setattr(blind_test, "CLIPS", tmp_path / "blind")
     monkeypatch.setattr(blind_test, "RESULT", tmp_path / "result.json")
@@ -324,3 +343,23 @@ def test_blind_test_stops_when_the_model_fails_and_leaves_no_old_sheet(blind, mo
     with pytest.raises(ZeroDivisionError):
         blind_test.make_clips(songs, 2)
     assert not blind_test.sheet().exists() and not blind_test.hidden("key.csv").exists()
+
+
+@pytest.mark.parametrize("save", ["number;better;notes\np01;1;\n", "\ufeffnumber,better\np01,1\n"])
+def test_blind_test_never_deletes_answers_from_a_spreadsheet(blind, save):
+    songs, _ = blind
+    blind_test.make_clips(songs, 2)
+    blind_test.sheet().write_text(save, encoding="utf-8")
+    with pytest.raises(SystemExit, match="has answers"):
+        blind_test.make_clips(songs, 2)
+    assert blind_test.sheet().exists() and blind_test.hidden("key.csv").exists()
+
+
+@pytest.mark.parametrize("comma, encoding", [(",", "utf-8-sig"), (";", "utf-8")])
+def test_blind_report_reads_a_sheet_from_a_spreadsheet(blind, comma, encoding):
+    songs, _ = blind
+    blind_test.make_clips(songs, 2)
+    filled = blind_test.sheet().read_text().replace(",,", ",0,").replace(",", comma)
+    blind_test.sheet().write_text(filled, encoding=encoding)
+    blind_test.report()
+    assert json.loads(blind_test.RESULT.read_text())["equal"] == 2

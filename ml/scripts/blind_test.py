@@ -74,7 +74,8 @@ def compare(a: Analysis, b: Analysis):
 def make_clips(songs: list[Analysis], count: int) -> None:
     if not model_path().exists():
         raise SystemExit(f"There is no model in {model_path()}.")
-    if sheet().exists() and any(r.get("better") for r in read_csv(sheet())):
+    # Without a column "better" the sheet was saved in some other way, maybe with answers.
+    if sheet().exists() and any(r.get("better", "?") for r in read_csv(sheet())):
         raise SystemExit(f"{sheet().relative_to(ROOT)} has answers, and the test is one round.")
     hidden("").mkdir(parents=True, exist_ok=True)
     # The old sheet goes first, so it can never lie next to new clips.
@@ -140,7 +141,7 @@ def describe(counts: dict) -> str:
 def count_answers(rows: list[dict], key: list[dict]) -> dict:
     owner = {r["number"]: r for r in key}
     if [r.get("number") for r in rows] != list(owner) or "better" not in rows[0]:
-        raise SystemExit("sheet.csv: keep all rows and columns as they were, with commas between")
+        raise SystemExit("sheet.csv: keep all rows and columns as they were")
     counts = Counter()
     for r in rows:
         answer = (r["better"] or "").strip()
