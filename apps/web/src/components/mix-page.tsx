@@ -22,7 +22,9 @@ const STATUS_TEXT: Record<string, string> = {
   ready: 'The mixes are ready',
 };
 
-export function MixPage({ id }: { id: number }) {
+type Props = { id: number; plan: number }; // plan: the one to open, from 1
+
+export function MixPage({ id, plan }: Props) {
   const mixResult = useQuery(mixQuery(id));
   let mix = mixResult.data;
   const isReady = mix?.status === 'ready';
@@ -65,7 +67,7 @@ export function MixPage({ id }: { id: number }) {
         {isLoading && <div className="h-120 rounded-xl border border-console-rule bg-console" />}
         {mix && mix.status !== 'ready' && <Unfinished mix={mix} />}
         {mix?.plans && a.data && b.data && (
-          <MixStudio mix={mix} plans={mix.plans} a={a.data} b={b.data} />
+          <MixStudio mix={mix} plans={mix.plans} first={plan - 1} a={a.data} b={b.data} />
         )}
       </div>
     </>
