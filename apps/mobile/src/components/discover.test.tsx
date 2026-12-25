@@ -107,6 +107,7 @@ test('a short, a cancelled or a taken back swipe decides nothing', async () => {
   await swipe(60);
   await swipe(300, 0, true);
   await swipe(60, -1000);
+  await swipe(-10, -1000); // flicked back, a little past the middle
   expect(getLibrary().unsent).toBe(0);
 });
 

@@ -26,6 +26,7 @@ export const EXIT_MS = 250;
 const TILT = 12; // degrees at the edge of the screen
 const FAR_ENOUGH = 0.3; // of the width of the card
 const FAST_ENOUGH = 800; // points per second
+const FLICK = 40; // points that a fast swipe needs, or flicking the card back could go past the middle
 
 const WAVEFORM = 44;
 
@@ -82,8 +83,10 @@ export function SwipeCard({
       x.set(event.translationX);
     },
     onDeactivate: ({ canceled, translationX, velocityX }) => {
-      const far = Math.abs(translationX) > FAR_ENOUGH * width;
-      const fast = Math.abs(velocityX) > FAST_ENOUGH && velocityX * translationX > 0;
+      const distance = Math.abs(translationX);
+      const far = distance > FAR_ENOUGH * width;
+      const outwards = velocityX * translationX > 0;
+      const fast = outwards && Math.abs(velocityX) > FAST_ENOUGH && distance > FLICK;
       if (!canceled && (far || fast)) scheduleOnRN(swiped, translationX > 0);
       else x.set(withTiming(0));
     },
