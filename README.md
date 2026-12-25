@@ -80,7 +80,8 @@ make dev API_HOST=0.0.0.0   # instead of make dev, which only answers this Mac
 make dev-mobile             # in a second terminal, scan the QR code with Expo Go
 ```
 
-The phone has to be on the same Wi-Fi as the Mac. Everyone else there can reach the API too.
+The phone has to be on the same Wi-Fi as the Mac. Everyone else there can reach the API too, and it
+uses plain http, so passwords travel unencrypted. Only do this on your home Wi-Fi.
 
 Kept songs, crates and every change are saved on the phone first and sent when the server answers,
 so the app also works without a connection. A line at the top says how many changes are waiting.
@@ -90,8 +91,8 @@ up to 30 of the open crate, around the rows that you see. It deletes all others.
 ## Install the app on a phone
 
 Expo Go needs the Mac to run `make dev-mobile`. An installed app only needs the API
-(`make dev API_HOST=0.0.0.0`). Its address is built into the app, so install it again when the IP of
-the Mac changes. The first build takes several minutes.
+(`make dev API_HOST=0.0.0.0`, only on your home Wi-Fi, see above). Its address is built into the app,
+so install it again when the IP of the Mac changes. The first build takes several minutes.
 
 **iPhone** (Xcode and a free Apple ID):
 
@@ -121,8 +122,12 @@ With a free Apple ID the app stops opening after 7 days. Run step 5 again, your 
 
    ```bash
    cd apps/mobile
+   export ANDROID_HOME=$HOME/Library/Android/sdk
    EXPO_PUBLIC_API_URL=http://192.168.1.10:8000 npx expo run:android --device --variant release --no-bundler
    ```
+
+If the IP of the Mac has changed, delete the old build first with `rm -rf android` in `apps/mobile`.
+Otherwise the app can keep the old address.
 
 This app doesn't expire. The first build creates the folders `ios/` and `android/`, which are not in
 git. After a change in `app.json` or its plugins, delete them and build again.
