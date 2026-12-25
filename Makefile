@@ -4,7 +4,7 @@
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
-        mix-check mix-report dj-bars clips clips-check clips-report
+        mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -132,6 +132,16 @@ clips-check: ## Pick pairs of a good and a broken clip and write the listening s
 
 clips-report: ## Score the filled-in listening sheet
 	cd backend && uv run python ../ml/scripts/clips_check.py
+
+# MixScorer. Embeddings go to data/features/, the model to models/, the results to ml/reports/.
+clip-features: ## Turn the training clips into MuQ embeddings (can be stopped)
+	cd backend && uv run python ../ml/scripts/clip_features.py
+
+scorer: ## Train MixScorer and show the results on the val split
+	cd backend && uv run python ../ml/scripts/train_scorer.py
+
+scorer-final: ## Train, test and save the final MixScorer (once, at the end)
+	cd backend && uv run python ../ml/scripts/train_scorer.py --final
 
 models: ## Download trained model files (from week 15)
 	@echo "No models released yet. MixScorer v1 is planned for week 15."

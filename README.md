@@ -86,6 +86,22 @@ This analyses both tracks and writes five mixes to `data/mixes/`, each as an MP3
 file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 `make setup-ml`.
 
+## Train MixScorer
+
+MixScorer learns from pairs: a good mix and the same mix with one mistake. It needs the
+analysed library and the packages from `make setup-ml`. The real DJ transitions also need the
+Mixotic tracks (`make mixotic-survey`, `make mixotic-sources`). Without them it only trains on
+mixes of the library songs.
+
+```bash
+make clips          # good and broken versions of every transition (hours)
+make clip-features  # MuQ embeddings of the clips
+make scorer         # train, results on the val split
+make scorer-final   # once at the end: test split, report in ml/reports/, model in models/
+```
+
+The settings are in `ml/configs/scorer_v1.toml`.
+
 ## Test and lint
 
 ```bash
@@ -103,14 +119,14 @@ backend/        FastAPI app, RQ worker, analysis, mixing, rendering, MixScorer (
 apps/web/       Next.js web studio (forwards /api/* to FastAPI)
 apps/mobile/    Dig, the Expo app for iPhone and Android
 packages/shared TypeScript types shared by web and mobile
-ml/             Colab notebooks, data manifests, training configs and reports (no audio)
+ml/             data and training scripts, configs, manifests and reports (no audio)
 tools/          Mixxx controller logger for recording training transitions
 ```
 
 ## What is not in this repo
 
 No audio, no model weights, no secrets. Audio and analysis caches live in `data/`, downloaded
-models in `models/` (both gitignored). Trained model files are attached to GitHub Releases.
+models in `models/` (both gitignored). Trained model files will be attached to GitHub Releases.
 
 ## Licence
 

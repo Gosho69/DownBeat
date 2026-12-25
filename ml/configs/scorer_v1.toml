@@ -1,0 +1,22 @@
+# MixScorer version 1. For an experiment, copy this file and change one thing.
+
+# The mistakes it learns from. Take a kind out if it fails in `make clips-report`.
+mistakes = ["phrase", "beats", "tempo", "key", "bass", "vocals", "downbeat"]
+
+[input]
+layer = 9                          # of MuQ: 3, 6, 9 or 12
+clips = ["mix", "exit", "entry"]   # the mix, the end of A alone, the start of B alone
+keep_parts = false                 # true: a row for every 5 s of a clip, false: one average
+numbers = ["tempo_gap", "half_double", "vocal_overlap", "length_beats", "length_s", "key_distance", "downbeat_error"]
+
+[model]
+hidden = [512, 256]
+dropout = 0.2
+
+[training]
+learning_rate = 0.001
+weight_decay = 0.01
+batch = 64      # pairs of a good and a broken mix
+epochs = 50     # at most
+patience = 8    # stop after this many epochs without a better result on the val split
+seeds = [0, 1, 2]
