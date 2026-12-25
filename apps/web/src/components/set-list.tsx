@@ -20,7 +20,6 @@ export function SetList() {
   const sending = useRef(false);
   const create = useMutation({
     mutationFn: createSet,
-    networkMode: 'always', // offline it fails at once, instead of waiting without a word
     onSuccess: (set) => client.setQueryData(setQuery(set.id).queryKey, set),
     onError: () => {
       sending.current = false;

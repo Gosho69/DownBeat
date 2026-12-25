@@ -48,7 +48,6 @@ export function SetPage({ id }: { id: number }) {
   const remove = useMutation({
     mutationFn: () => deleteSet(id),
     scope: { id: `set-${id}` }, // after the changes that are still on their way
-    networkMode: 'always', // offline it fails at once, instead of waiting without a word
     onSuccess: () => {
       client.setQueryData<DjSetSummary[]>(setsQuery.queryKey, (sets) =>
         sets?.filter((set) => set.id !== id),
