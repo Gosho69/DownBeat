@@ -65,7 +65,7 @@ make load-library
 make dev          # starts the API (:8000), worker and web app (:3000)
 ```
 
-- Web app: http://localhost:3000 (shows "API: ok" when everything is connected)
+- Web app: http://localhost:3000 (create an account, then upload a song)
 - API docs: http://localhost:8000/docs
 
 Mobile app:
@@ -118,10 +118,13 @@ embeddings, a new listening check and a new training.
 ## Test and lint
 
 ```bash
-make test               # backend unit tests
+make test               # backend and web unit tests
 make test-integration   # needs the migrated database and Redis, leaves nothing behind
 make lint               # ruff, ESLint, TypeScript, Prettier
 ```
+
+After a change in the API, run `make api-types`. It writes the TypeScript types in
+`packages/shared/src/api.ts` from the FastAPI code, so the apps notice when a field changes.
 
 A git hook runs a secret scan (gitleaks) and ruff before every commit.
 

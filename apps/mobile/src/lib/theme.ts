@@ -16,7 +16,8 @@ export const colors = {
   paper2: '#132021',
   canvas: '#0F1C1D', // screen background, cards sit on it
   cardEdge: '#243233',
-  controlEdge: '#4C5A5B', // buttons, inputs
+  controlEdge: '#4C5A5B', // buttons
+  inputEdge: '#6B7778',
   controlShade: '#2A3637', // darker bottom edge on controls
   rule: '#2A3637',
   text: '#E7ECED',
@@ -26,6 +27,7 @@ export const colors = {
   consoleRule: '#203839',
   consoleMuted: '#97A9A9',
   onStrong: '#00282A',
+  warning: '#FAA453', // always with an icon
   danger: '#FA887D',
   success: '#5ACF90',
 } as const;

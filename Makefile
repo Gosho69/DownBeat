@@ -1,7 +1,7 @@
 # DownBeat developer commands. Run `make help` for the list.
 .DEFAULT_GOAL := help
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile migrate \
-        test test-integration lint format models \
+        api-types test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
         mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final
@@ -46,8 +46,15 @@ dev-mobile: ## Start Expo (scan the QR code with Expo Go)
 migrate: ## Bring the database tables up to date
 	cd backend && uv run alembic upgrade head
 
-test: ## Run unit tests (backend)
+# FastAPI describes its endpoints from the code, so this needs no running server.
+api-types: ## Write the TypeScript types of the API to packages/shared (after an API change)
+	cd backend && uv run python -c "import json; from downbeat.api.main import app; print(json.dumps(app.openapi()))" \
+		| pnpm --filter @downbeat/shared exec openapi-typescript --output src/api.ts
+	pnpm exec prettier --write packages/shared/src/api.ts
+
+test: ## Run unit tests (backend and web)
 	cd backend && uv run pytest -m "not integration"
+	pnpm --filter @downbeat/web test
 
 test-integration: ## Run integration tests (needs Supabase and Redis)
 	cd backend && uv run pytest -m integration
