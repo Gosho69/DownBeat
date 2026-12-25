@@ -52,7 +52,7 @@ export default function CratePage() {
   const player = usePlayer(media.preview, useIsFocused(), chosen?.play);
   const note = track && previewNote(media, player.broken, offline);
 
-  // Not all of a big crate, which could be 240 MB: the chosen song, the rows around and the next.
+  // Not all of a big crate, which could be 100 MB: the chosen song, the rows around and the next.
   const near = [...tracks.slice(first, first + 2 * STEP), ...tracks.slice(first - STEP, first)];
   useKeepReady(
     'Crate',
@@ -208,13 +208,14 @@ const TrackRow = memo(function TrackRow(props: RowProps) {
 const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap', // with a very large system font the buttons don't fit next to the count
     alignItems: 'center',
     gap: space[1],
     paddingLeft: space[5],
     paddingRight: 20,
     paddingBottom: space[4],
   },
-  count: { flex: 1 },
+  count: { flexGrow: 1 },
   row: { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: space[3] },
   track: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', paddingLeft: space[3] },
   remove: { width: 48, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },

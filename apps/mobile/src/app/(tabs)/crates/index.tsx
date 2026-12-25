@@ -25,7 +25,7 @@ export default function Crates() {
   const [toast, setToast] = useState<ToastContent | null>(null);
 
   const undo = useCallback((crate: Crate) => {
-    // By now there can be 100 others, made on another phone.
+    // By now there can be 50 others, made on another phone.
     const problem = newCrateProblem(getLibrary().state.crates);
     if (problem) setToast({ text: problem });
     // A new id, so a late request to delete the old crate can't hit it.
