@@ -203,3 +203,11 @@ test('logging out asks only when changes would be lost', async () => {
   await wait(0);
   expect(getLibrary().state.deck).toBeNull(); // sent first, then logged out without a question
 });
+
+test('a double tap on checking the server does not land on Log out', async () => {
+  await render(<Settings />);
+  await wait(0);
+  globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})); // a slow server
+  await press('Check the server again');
+  expect(button('Check the server again')).toBeDisabled(); // still there, so nothing moves up
+});

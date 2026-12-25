@@ -40,9 +40,12 @@ export default function Settings() {
           </Row>
           <Row title="Version" detail={Constants.expoConfig?.version ?? ''} last />
         </Card>
-        {server === 'no' && (
-          <Button title="Check the server again" onPress={() => setServer('checking')} />
-        )}
+        {/* Always here. If it came and went, a double tap on it would hit Log out. */}
+        <Button
+          title="Check the server again"
+          disabled={server === 'checking'}
+          onPress={() => setServer('checking')}
+        />
         <LogOut />
       </ScrollView>
     </Screen>
