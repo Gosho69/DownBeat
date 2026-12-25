@@ -1,0 +1,186 @@
+import type * as Api from './api';
+import type * as SessionStore from './session';
+
+// The keychain of the phone.
+let mockKeychain: Record<string, string>;
+jest.mock('expo-secure-store', () => ({
+  getItem: (key: string) => mockKeychain[key] ?? null,
+  setItem: (key: string, value: string) => {
+    mockKeychain[key] = value;
+  },
+}));
+
+const USER = { id: 1, email: 'ana@mail.com', role: 'user' };
+const OTHER_USER = { id: 2, email: 'ben@mail.com', role: 'user' };
+const EXPIRED = { accessToken: 'old', refreshToken: 'refresh-1', user: USER };
+
+type Request = { path: string; token?: string };
+type Reply = { status: number; body?: unknown };
+
+let requests: Request[];
+let serve: (request: Request) => Reply | Promise<Reply>;
+let store: typeof SessionStore;
+let client: typeof Api;
+
+/** Start the app again. What it keeps in memory is gone, the keychain stays. */
+function restart() {
+  jest.resetModules();
+  store = jest.requireActual('./session');
+  client = jest.requireActual('./api');
+}
+
+const savedSession = () => JSON.parse(mockKeychain.session ?? 'null');
+const paths = () => requests.map((request) => request.path);
+const newTokens = { status: 200, body: { access_token: 'new', refresh_token: 'refresh-2' } };
+
+/** Hold back an answer until the test wants it. */
+function hold(reply: Reply) {
+  let release = () => {};
+  const answer = new Promise<Reply>((resolve) => (release = () => resolve(reply)));
+  return { answer, release };
+}
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** A logged-in user with an expired access token, and a server that gives a new one. */
+beforeEach(() => {
+  mockKeychain = { session: JSON.stringify(EXPIRED) };
+  requests = [];
+  serve = ({ path, token }) => {
+    if (path === '/auth/refresh') return newTokens;
+    return token === 'new' ? { status: 200, body: [] } : { status: 401 };
+  };
+  globalThis.fetch = jest.fn(async (url: string, init: RequestInit) => {
+    const headers = init.headers as Record<string, string>;
+    const request = {
+      path: url.replace(/^http:\/\/[^/]+/, ''),
+      token: headers.Authorization?.replace('Bearer ', ''),
+    };
+    requests.push(request);
+    const { status, body = {} } = await serve(request);
+    return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+  }) as unknown as typeof fetch;
+  restart();
+});
+
+afterEach(() => jest.useRealTimers());
+
+test('an expired token is refreshed, saved, and the request is sent again', async () => {
+  await client.api('/crates');
+  expect(requests).toEqual([
+    { path: '/crates', token: 'old' },
+    { path: '/auth/refresh', token: undefined },
+    { path: '/crates', token: 'new' },
+  ]);
+  expect(savedSession()).toEqual({ accessToken: 'new', refreshToken: 'refresh-2', user: USER });
+});
+
+test('requests that fail together share one refresh', async () => {
+  await Promise.all([client.api('/crates'), client.api('/inbox'), client.api('/discover')]);
+  expect(paths().filter((path) => path === '/auth/refresh')).toHaveLength(1);
+  expect(paths()).toHaveLength(7);
+});
+
+test('a slow request that fails after the refresh uses the new token', async () => {
+  const slow = hold({ status: 401 });
+  const usual = serve;
+  serve = (request) =>
+    request.path === '/slow' && request.token === 'old' ? slow.answer : usual(request);
+  const request = client.api('/slow');
+  await client.api('/crates');
+  slow.release();
+  await request;
+  expect(paths().filter((path) => path === '/auth/refresh')).toHaveLength(1);
+});
+
+test('a refused refresh logs the user out', async () => {
+  serve = () => ({ status: 401, body: { detail: 'Please log in' } });
+  await expect(client.api('/crates')).rejects.toMatchObject({
+    status: 401,
+    message: 'Please log in',
+  });
+  expect(paths()).toEqual(['/crates', '/auth/refresh']);
+  expect(store.getSession()).toBeNull();
+  expect(savedSession()).toBeNull();
+});
+
+test.each([
+  ['no network', () => Promise.reject(new TypeError('Network request failed')), 0],
+  ['a broken server', () => ({ status: 503, body: 'Service Unavailable' }), 503],
+  ['the login page of a hotel Wi-Fi', () => ({ status: 200, body: '<html>' }), 0],
+])('%s during the refresh keeps the user logged in', async (_, refresh, status) => {
+  serve = ({ path }) => (path === '/auth/refresh' ? refresh() : { status: 401 });
+  await expect(client.api('/crates')).rejects.toMatchObject({ status });
+  expect(store.getSession()).toEqual(EXPIRED);
+  expect(savedSession()).toEqual(EXPIRED);
+});
+
+test('a request that is refused again after the refresh is not sent a third time', async () => {
+  serve = ({ path }) => (path === '/auth/refresh' ? newTokens : { status: 401 });
+  await expect(client.api('/crates')).rejects.toMatchObject({ status: 401 });
+  expect(requests).toHaveLength(3);
+});
+
+test('logging out during a refresh stays logged out', async () => {
+  const refresh = hold(newTokens);
+  serve = ({ path }) => (path === '/auth/refresh' ? refresh.answer : { status: 401 });
+  const request = client.api('/crates');
+  await tick();
+  client.logout();
+  refresh.release();
+  await expect(request).rejects.toMatchObject({ status: 401 });
+  expect(store.getSession()).toBeNull();
+  expect(savedSession()).toBeNull();
+  expect(paths()).toEqual(['/crates', '/auth/refresh']);
+});
+
+test('a request of the last user is never sent again as the next one', async () => {
+  const slow = hold({ status: 401 });
+  serve = () => slow.answer;
+  const request = client.api('/swipes/1', { method: 'PUT', body: { liked: true } });
+  await tick();
+  const other = { accessToken: 'new', refreshToken: 'refresh-3', user: OTHER_USER };
+  store.setSession(other);
+  slow.release();
+  await expect(request).rejects.toMatchObject({ status: 401 });
+  expect(requests).toHaveLength(1);
+  expect(store.getSession()).toEqual(other);
+});
+
+test('a dead network ends after ten seconds', async () => {
+  jest.useFakeTimers();
+  globalThis.fetch = jest.fn(
+    (_, init) =>
+      new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error()))),
+  ) as unknown as typeof fetch;
+  const result = expect(client.api('/crates')).rejects.toMatchObject({ status: 0 });
+  await jest.advanceTimersByTimeAsync(10_000);
+  await result;
+  expect(store.getSession()).toEqual(EXPIRED);
+});
+
+test('login saves the tokens and the user, also for the next start without network', async () => {
+  mockKeychain = {};
+  restart();
+  serve = ({ path }) => (path === '/auth/login' ? newTokens : { status: 200, body: USER });
+  await client.login('ana@mail.com', 'secret12');
+  expect(requests[1]).toEqual({ path: '/auth/me', token: 'new' });
+  restart();
+  expect(store.getSession()).toMatchObject({ accessToken: 'new', user: USER });
+});
+
+test('a wrong password gives the sentence of the API and no refresh', async () => {
+  store.setSession(null);
+  serve = () => ({ status: 401, body: { detail: 'Wrong email or password' } });
+  await expect(client.login('ana@mail.com', 'x')).rejects.toMatchObject({
+    status: 401,
+    message: 'Wrong email or password',
+  });
+  expect(paths()).toEqual(['/auth/login']);
+});
+
+test('the errors of FastAPI become sentences', () => {
+  const wrongEmail = '{"detail": [{"loc": ["body", "email"], "msg": "value is not valid"}]}';
+  expect(client.toApiError(422, wrongEmail).message).toBe('Check the email and try again.');
+  expect(client.toApiError(500, 'Internal Server Error').message).toMatch(/not answering/);
+});

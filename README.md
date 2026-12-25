@@ -93,7 +93,7 @@ file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 ## Test and lint
 
 ```bash
-make test               # backend and web unit tests
+make test               # backend, web and mobile unit tests
 make test-integration   # needs the migrated database and Redis, leaves nothing behind
 make lint               # ruff, ESLint, TypeScript, Prettier
 ```
