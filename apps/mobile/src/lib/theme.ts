@@ -35,6 +35,7 @@ export const colors = {
   onStrong: '#00282A', // text on aqua
   danger: '#FA887D',
   success: '#5ACF90',
+  scrim: 'rgba(5,21,21,0.7)', // console, over the screen below a sheet
 } as const;
 
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48, 8: 64 } as const;

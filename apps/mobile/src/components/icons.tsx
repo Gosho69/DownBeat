@@ -35,6 +35,38 @@ export const ChevronLeftIcon = (props: Props) => (
   </Icon>
 );
 
+export const ChevronRightIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="m9 18 6-6-6-6" />
+  </Icon>
+);
+
+export const PlusIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M5 12h14M12 5v14" />
+  </Icon>
+);
+
+export const CheckIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M20 6 9 17l-5-5" />
+  </Icon>
+);
+
+export const ListIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13" />
+  </Icon>
+);
+
+export const CardIcon = (props: Props) => (
+  <Icon {...props}>
+    <Rect x={3} y={3} width={18} height={7} rx={1} />
+    <Rect x={3} y={14} width={7} height={7} rx={1} />
+    <Rect x={14} y={14} width={7} height={7} rx={1} />
+  </Icon>
+);
+
 export const AlertIcon = (props: Props) => (
   <Icon {...props}>
     <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01" />

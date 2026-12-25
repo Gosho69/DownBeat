@@ -3,12 +3,17 @@ import type { Player } from '@/lib/player';
 import { colors, radius } from '@/lib/theme';
 import { PauseIcon, PlayIcon } from './icons';
 
-export function PlayButton({ player }: { player: Player }) {
+type Props = {
+  player: Pick<Player, 'playing' | 'toggle'>;
+  title?: string; // where there is more than one song to play
+};
+
+export function PlayButton({ player, title = '' }: Props) {
   const Icon = player.playing ? PauseIcon : PlayIcon;
   return (
     <Pressable
       role="button"
-      aria-label={player.playing ? 'Pause' : 'Play'}
+      aria-label={`${player.playing ? 'Pause' : 'Play'} ${title}`.trim()}
       onPress={player.toggle}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
     >

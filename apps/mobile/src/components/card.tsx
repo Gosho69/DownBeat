@@ -1,9 +1,9 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { colors, radius, shadow, space } from '@/lib/theme';
 import { Text } from './text';
 
 export function Card({ children }: { children: React.ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+  return <View style={cardStyle}>{children}</View>;
 }
 
 type RowProps = {
@@ -27,15 +27,17 @@ export function Row({ title, detail, last = false, children }: RowProps) {
   );
 }
 
+/** Also for a list that scrolls inside a card. */
+export const cardStyle: ViewStyle = {
+  backgroundColor: colors.paper,
+  borderWidth: 1,
+  borderColor: colors.cardEdge,
+  borderRadius: radius.xl,
+  boxShadow: shadow.card,
+  overflow: 'hidden',
+};
+
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.cardEdge,
-    borderRadius: radius.xl,
-    boxShadow: shadow.card,
-    overflow: 'hidden',
-  },
   row: {
     minHeight: 72,
     flexDirection: 'row',
