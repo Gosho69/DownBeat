@@ -90,6 +90,44 @@ This analyses both tracks and writes five mixes to `data/mixes/`, each as an MP3
 file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 `make setup-ml`.
 
+## Train MixScorer
+
+MixScorer learns from pairs: a good mix and the same mix with one mistake. It needs the packages
+from `make setup-ml` and the analysed library (see Database). The real DJ transitions also need
+the Mixotic tracks. Download them before `make analyse-all`. Without them it only trains on mixes
+of the library songs.
+
+```bash
+cd backend
+uv run python ../ml/scripts/mixotic_find_sources.py --mixes 1-297 --download-only
+```
+
+Then, from the main folder:
+
+```bash
+make clips          # good and broken versions of every transition (hours)
+make clip-features  # MuQ embeddings of the clips
+make scorer         # train, results on the val split
+make scorer-final   # once at the end: test split, report in ml/reports/, model in models/
+```
+
+The settings are in `ml/configs/scorer_v1.toml`. The final run of version 1 is done and its report
+is in `ml/reports/mixscorer-v1/`, so `make scorer-final` refuses to run again.
+
+On the test songs it scores the good mix above the broken one in 96.8% of 240 pairs. That doesn't
+mean it picks better mixes than the rules (B0):
+
+- Beats, tempo, downbeat and bass (150 pairs): 99.3%. B0 can't hear these and gets 50% by design,
+  but the app's own mixes already have them right.
+- Phrase and vocals (46 pairs), which do differ between the app's mixes: MixScorer 85.5%, B0 95.7%.
+  The 95% interval of the difference is -28 to +12 points, so neither is proven better.
+- Key (44 pairs): both 100%.
+
+**Version 1 was trained on clips made before the bass rule in `mixing/rules.py`.** With that rule,
+`make clips` picks some other mixes, replaces `training_clips.csv` and deletes the clips that no
+longer belong. To get the clips of version 1, run it at commit `c76e542`. New clips need new
+embeddings, a new listening check and a new training.
+
 ## Test and lint
 
 ```bash
@@ -116,7 +154,7 @@ ml/             Colab notebooks, data manifests, training configs and reports (n
 ## What is not in this repo
 
 No audio, no model weights, no secrets. Audio and analysis caches live in `data/`, downloaded
-models in `models/` (both gitignored). Trained model files are attached to GitHub Releases.
+models in `models/` (both gitignored). Trained model files will be attached to GitHub Releases.
 
 ## Licence
 

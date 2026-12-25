@@ -40,8 +40,10 @@ ml = [
     "beat-this",
     "all-in-one-infer",
     "muq",
+    "transformers<5",  # MuQ fails with version 5
     "python-stretch",
     "librosa",
+    "matplotlib",
 ]
 
 [build-system]
