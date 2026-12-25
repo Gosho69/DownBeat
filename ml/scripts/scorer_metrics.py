@@ -6,6 +6,7 @@ more points. Two equal scores count as half, so guessing gives 0.5.
 
 from collections import defaultdict
 from dataclasses import replace
+from itertools import product
 
 import numpy as np
 from _common import read_csv
@@ -57,6 +58,21 @@ def accuracy(scores: list[np.ndarray], rows: list[dict], pairs: list[tuple[int, 
         "std_of_runs": round(float(per_run.mean(axis=1).std()), 3),
         "interval": interval(per_run.mean(axis=0), rows, pairs),
     }
+
+
+def any_songs(scores: list[np.ndarray], rows: list[dict], split: str) -> dict:
+    """How often a good mix gets more points than a broken mix of any other songs (AUC).
+
+    Only if this is high can a mix be called good or broken from its score alone, without a
+    better version to compare it with.
+    """
+    mine = [(i, r["kind"]) for i, r in enumerate(rows) if r["split"] == split]
+    good = [i for i, kind in mine if kind == CORRECT]
+    results = {}
+    for name in dict.fromkeys(kind for _, kind in mine if kind != CORRECT):
+        pairs = list(product(good, [i for i, kind in mine if kind == name]))
+        results[name] = round(float(np.mean([wins(s, pairs) for s in scores])), 3)
+    return results
 
 
 def bucket(row: dict) -> str:

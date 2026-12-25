@@ -6,10 +6,14 @@ higher score. Both use the same two songs, so the genre can't give the answer aw
 Usage (from backend/, after clip_features.py; takes some minutes):
     uv run python ../ml/scripts/train_scorer.py                    # try out: val split only
     uv run python ../ml/scripts/train_scorer.py --config ../ml/configs/other.toml
+    uv run python ../ml/scripts/train_scorer.py --compare          # other settings, val split
     uv run python ../ml/scripts/train_scorer.py --final            # once, at the end
 
---final is the only run that looks at the test split. It also trains models without some of
-the inputs, without one genre and with less data, and writes
+--compare trains with every MuQ layer and three sizes of network. It writes settings.csv to the
+report folder, to choose the config from.
+
+--final is the only run that looks at the test split. It also trains models without some of the
+inputs, without one genre and with less data, and writes
     ml/reports/mixscorer-v1/     two plots, the config and metrics.json
     models/mixscorer/v1/model.pt the run (seed) with the best val result
 """
@@ -19,15 +23,17 @@ import copy
 import json
 import tomllib
 from collections import Counter
+from itertools import product
 from pathlib import Path
 
 import numpy as np
 import torch
-from _common import REPORTS, ROOT, read_csv
+from _common import REPORTS, ROOT, read_csv, write_csv
 from clip_features import feature_path
 from mistakes import CORRECT, MISTAKES
 from scorer_metrics import (
     accuracy,
+    any_songs,
     bucket,
     by_mistake,
     first_choice,
@@ -38,6 +44,7 @@ from scorer_metrics import (
 from torch.nn.functional import softplus
 from training_clips import SHEET
 
+from downbeat.features.muq import LAYERS
 from downbeat.scorer.model import MixScorer, input_row, save_model
 
 CONFIG = ROOT / "ml" / "configs" / "scorer_v1.toml"
@@ -164,6 +171,16 @@ def without_inputs(config: dict) -> dict[str, dict]:
     return {name: config | {"input": config["input"] | c} for name, c in changes.items()}
 
 
+def fewer_mistakes(rows: list[dict], config: dict, split: str) -> dict:
+    """The model that only learned from the clearly heard mistakes, tested on all of them."""
+    train_pairs, val_pairs = (
+        [p for p in pairs_of(rows, s) if rows[p[1]]["kind"] in config["clearly_heard"]]
+        for s in ("train", "val")
+    )
+    _, _, scores = run(rows, config, train_pairs, val_pairs)
+    return by_mistake(scores, rows, pairs_of(rows, split))
+
+
 def some_songs(rows: list[dict], pairs: list, share: float) -> list:
     """A random part of the pairs, with all mixes of the same two songs or none of them."""
     songs = [(rows[good]["song_a"], rows[good]["song_b"]) for good, _ in pairs]
@@ -209,6 +226,28 @@ def less_data(rows: list[dict], config: dict) -> dict:
         _, _, scores = run(rows, config, part, pairs_of(rows, "val"))
         result = accuracy(scores, rows, pairs_of(rows, "test"))
         results[f"{share:.0%}"] = {"pairs_to_train": len(part)} | result
+    return results
+
+
+def compare_settings(rows: list[dict], config: dict) -> list[dict]:
+    """Val results of every MuQ layer, with one average per clip or parts, and network size."""
+    train_pairs, val_pairs = pairs_of(rows, "train"), pairs_of(rows, "val")
+    results = []
+    for layer, parts, hidden in product(LAYERS, (False, True), ([], [64], [512, 256])):
+        changed = config | {
+            "input": config["input"] | {"layer": layer, "keep_parts": parts},
+            "model": config["model"] | {"hidden": hidden},
+        }
+        _, histories, scores = run(rows, changed, train_pairs, val_pairs)
+        result = {
+            "layer": layer,
+            "keep_parts": parts,
+            "hidden": " ".join(map(str, hidden)) or "none",
+            "val_loss": round(float(np.mean([min(e["val"] for e in h) for h in histories])), 4),
+            "val_accuracy": accuracy(scores, rows, val_pairs)["accuracy"],
+        }
+        print(*(f"{name} {value}" for name, value in result.items()), sep=", ", flush=True)
+        results.append(result)
     return results
 
 
@@ -258,6 +297,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--config", type=Path, default=CONFIG)
     ap.add_argument("--final", action="store_true", help="use the test split and save the model")
+    ap.add_argument("--compare", action="store_true", help="try other settings on the val split")
     args = ap.parse_args()
     if args.final and (REPORT / "metrics.json").exists():
         # Choosing between results on the test split would make them too good.
@@ -266,6 +306,9 @@ def main() -> None:
     config = tomllib.loads(config_text)
 
     rows = load_rows(config)
+    if args.compare:
+        write_csv(REPORT / "settings.csv", compare_settings(rows, config))
+        return
     split = "test" if args.final else "val"
     pairs = {s: pairs_of(rows, s) for s in ("train", "val", "test")}
     print(
@@ -282,6 +325,14 @@ def main() -> None:
         _, _, other = run(rows, changed, pairs["train"], pairs["val"])
         less_input[name] = table(other, rows, pairs[split])
         print_table(name, less_input[name])
+    heard = fewer_mistakes(rows, config, split)
+    print_table(f"Learned only from {' and '.join(config['clearly_heard'])}", heard)
+    linear = config | {"model": config["model"] | {"hidden": []}}
+    _, _, linear_scores = run(rows, linear, pairs["train"], pairs["val"])
+    linear_result = table(linear_scores, rows, pairs[split])
+    print_table("Linear model, no hidden layers", linear_result)
+    alone = any_songs(scores, rows, split)
+    print(f"\nGood against broken mixes of any other songs: {alone}")
     if not args.final:
         return
 
@@ -293,7 +344,10 @@ def main() -> None:
         "first_choice": first_choice(scores, pairs["test"]),
         "saved_run": {"seed": config["training"]["seeds"][best]}
         | accuracy([scores[best]], rows, pairs["test"]),
+        "any_songs": alone,
         "B0": rules,
+        "clearly_heard_only": heard,
+        "linear": linear_result,
         "less_input": less_input,
         "without_genre": without_genre(rows, config, scores),
         "less_data": less_data(rows, config),

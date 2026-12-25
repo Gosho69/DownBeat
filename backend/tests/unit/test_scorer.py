@@ -23,6 +23,7 @@ from downbeat.scorer.model import MixScorer, input_row, load_model, save_model  
 
 CONFIG = {
     "mistakes": ["beats", "key"],
+    "clearly_heard": ["beats"],
     "input": {"layer": 9, "clips": ["mix", "exit"], "keep_parts": False, "numbers": ["length_s"]},
     "model": {"hidden": [16], "dropout": 0.0},
     "training": {"learning_rate": 0.01, "weight_decay": 0.01, "batch": 16, "epochs": 30,
@@ -125,6 +126,19 @@ def test_table_has_every_mistake_and_genre():
     assert result["beats"]["pairs"] == 12
 
 
+def test_a_good_mix_can_win_its_pair_and_lose_to_other_songs():
+    rows = make_rows(12, (CORRECT, "beats"))
+    # Every song pair has its own level, and the good mix is only a little above the broken one.
+    score = np.array([10.0 * i - (i % 2) * 11 for i in range(24)])
+    pairs = scorer_metrics.make_pairs(rows)
+    assert scorer_metrics.wins(score, pairs).mean() == 1
+    test = [i for i, r in enumerate(rows) if r["split"] == "test"]
+    g1, b1, g2, b2 = score[test]
+    expected = np.mean([g1 > b1, g1 > b2, g2 > b1, g2 > b2])
+    assert scorer_metrics.any_songs([score], rows, "test") == {"beats": expected}
+    assert expected < 1
+
+
 def test_every_genre_weighs_the_same():
     rows = make_rows()
     pairs = train_scorer.pairs_of(rows, "train")
@@ -188,6 +202,24 @@ def test_rows_leave_out_mistakes_and_reject_a_song_in_two_splits(tmp_path, monke
             train_scorer.load_rows(CONFIG)
 
 
+def test_settings_are_compared_on_the_val_split_only(monkeypatch):
+    rows = make_rows()
+    good = np.array([r["kind"] == CORRECT for r in rows], float)
+    seen = []
+
+    def fake_run(rows, config, train_pairs, val_pairs):
+        seen.append(val_pairs)
+        layer = config["input"]["layer"]
+        return None, [[{"val": 1 / layer}, {"val": 9}]], [good if layer == 12 else -good]
+
+    monkeypatch.setattr(train_scorer, "run", fake_run)
+    results = train_scorer.compare_settings(rows, CONFIG)
+    assert len(results) == 4 * 2 * 3
+    assert all({rows[i]["split"] for p in pairs for i in p} == {"val"} for pairs in seen)
+    assert {(r["layer"], r["val_accuracy"]) for r in results} == {(3, 0), (6, 0), (9, 0), (12, 1)}
+    assert results[-1]["val_loss"] == round(1 / 12, 4)
+
+
 def test_the_whole_final_run(tmp_path, monkeypatch):
     rows = make_rows(120)
     write_csv(tmp_path / "clips.csv", rows)
@@ -203,6 +235,7 @@ def test_the_whole_final_run(tmp_path, monkeypatch):
     config.write_text(
         train_scorer.CONFIG.read_text()
         .replace("hidden = [512, 256]", "hidden = [16]")
+        .replace('"tempo", "downbeat"]\n\n', '"beats"]\n\n')
         .replace('"tempo_gap", "half_double", "vocal_overlap", "length_beats", ', "")
         .replace(', "key_distance", "downbeat_error"', "")
     )
@@ -229,6 +262,9 @@ def test_the_whole_final_run(tmp_path, monkeypatch):
     assert result["all"]["accuracy"] > 0.8
     assert result["all"]["pairs"] == len(train_scorer.pairs_of(rows, "test")) == 40
     assert set(metrics["B0"]) == {"beats", "key"} and metrics["B0"]["key"]["accuracy"] == 0.5
+    assert metrics["clearly_heard_only"]["beats"]["accuracy"] > 0.8
+    assert metrics["linear"]["all"]["accuracy"] > 0.8
+    assert metrics["any_songs"]["key"] > 0.8
     assert 0.3 < metrics["less_input"]["songs only, not the mix"]["all"]["accuracy"] < 0.7
     total, without_pop, fewer = metrics["without_genre"]["pop"]["pairs_to_train"]
     assert (total, without_pop) == (160, 32) and fewer == 32
