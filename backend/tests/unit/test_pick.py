@@ -10,6 +10,7 @@ import pytest
 from rq.timeouts import JobTimeoutException
 
 from downbeat.analysis.audio import Audio
+from downbeat.core.settings import Settings
 from downbeat.features.clips import entry_clip, exit_clip, mix_clip
 from downbeat.features.transition import transition_features
 from downbeat.mixing import build_variants
@@ -24,6 +25,7 @@ from downbeat.scorer import pick
 
 @pytest.fixture
 def model_there(tmp_path, monkeypatch):
+    monkeypatch.setattr(pick.settings, "use_mixscorer", True)
     monkeypatch.setattr(pick.settings, "models_dir", tmp_path)
     pick.model_path().parent.mkdir(parents=True)
     pick.model_path().touch()
@@ -144,7 +146,17 @@ def test_the_rules_keep_their_plan_when_it_sounds_best(track, model_there, monke
     assert {p.scored_by for p in rules} == {"b0"}
 
 
+def test_it_is_off_unless_the_settings_turn_it_on(track, model_there, monkeypatch):
+    assert Settings.model_fields["use_mixscorer"].default is False
+    monkeypatch.setattr(pick.settings, "use_mixscorer", False)
+    monkeypatch.setattr(pick, "sound_scores", None)
+    a, b = track(), track(124)
+    plans = build_variants(a, b)
+    assert pick.pick_by_sound(a, b, plans) is plans
+
+
 def test_without_a_model_the_rules_decide(track, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(pick.settings, "use_mixscorer", True)
     monkeypatch.setattr(pick.settings, "models_dir", tmp_path)
     monkeypatch.setattr(pick, "sound_scores", None)
     a, b = track(), track(124)

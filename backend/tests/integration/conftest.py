@@ -48,7 +48,7 @@ def db(sessions):
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    monkeypatch.setattr(settings, "models_dir", tmp_path / "models")  # so MixScorer stays out
+    monkeypatch.setattr(settings, "use_mixscorer", False)  # whatever .env says
     return tmp_path
 
 

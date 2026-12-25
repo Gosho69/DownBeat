@@ -13,7 +13,7 @@ SR = 44100
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
-    monkeypatch.setattr(settings, "models_dir", tmp_path / "models")  # so MixScorer stays out
+    monkeypatch.setattr(settings, "use_mixscorer", False)  # whatever .env says
 
     def run(*args):
         monkeypatch.setattr("sys.argv", ["downbeat", "mix", *map(str, args)])

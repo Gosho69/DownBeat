@@ -1,5 +1,7 @@
 """Lets MixScorer choose where the five mixes start, by listening to them.
 
+This is off until a listening test shows that it helps: set USE_MIXSCORER=true in .env.
+
 The rules choose the five mixes: which techniques and lengths, and roughly where. For each one we
 render up to three more mixes with the same moves on the mixer that start somewhere else. The
 rules must find them nearly as good, and no worse for the vocals. MixScorer hears all of them, and
@@ -51,8 +53,10 @@ def load_scorer(path: Path):
 def pick_by_sound(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[MixPlan]:
     """The same number of plans, some of them moved to where MixScorer likes them better.
 
-    Without the trained model, or if anything goes wrong with it, the rules' plans stay.
+    If it is off or has no model file, or if anything goes wrong with it, the rules' plans stay.
     """
+    if not settings.use_mixscorer:
+        return plans
     if not model_path().exists():
         log.warning("No model in %s, so the rules decide alone", model_path())
         return plans

@@ -126,15 +126,17 @@ embeddings, a new listening check and a new training.
 
 ## MixScorer in the app
 
-The rules choose the five mixes: the techniques, the lengths and roughly where they start. For
-each one the worker renders up to three more mixes with the same moves that start at other bars,
-and MixScorer picks the one it scores highest. Its raw scores only compare mixes of the same two
-songs with the same moves, so the app doesn't show them. It learned to hear mistakes in a mix.
-Whether it also finds better places than the rules is what the listening test below checks.
+The rules choose the five mixes: the techniques, the lengths and where they start. MixScorer can
+move them to other places, but that is off until the listening test below shows that it helps. To
+turn it on, set `USE_MIXSCORER=true` in `.env`, and restart the worker. Then, for each mix the
+worker renders up to three more mixes with the same moves that start at other bars, and MixScorer
+picks the one it scores highest. Its raw scores only compare mixes of the same two songs with the
+same moves, so the app doesn't show them. It learned to hear mistakes in a mix. Whether it also
+finds better places is not known yet.
 
-The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt` and restart the
-worker. MuQ (about 1.3 GB) is downloaded with the first mix. If the file or MuQ is missing, or the
-beats of the two songs can't be matched, the rules decide alone.
+The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt`. MuQ (about 1.3
+GB) is downloaded with the first mix. If the file or MuQ is missing, or the beats of the two songs
+can't be matched, the rules decide alone.
 
 To hear if MixScorer chooses better than the rules, analyse about 30 of your own songs with
 `uv run downbeat analyse <song>` from `backend/`. Then, from the main folder:
