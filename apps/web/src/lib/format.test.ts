@@ -37,6 +37,11 @@ test('changing one filter of the library keeps the other', () => {
   assert.equal(withFilter('?q=house', 'q', ''), '/library');
 });
 
+test('the filters also work without URLSearchParams.size, as in Safari 16', (t) => {
+  t.mock.getter(URLSearchParams.prototype, 'size', () => undefined);
+  assert.equal(withFilter('', 'q', 'house'), '/library?q=house');
+});
+
 test('the login page only sends people to our own pages', () => {
   assert.equal(safeNext('/tracks/12'), '/tracks/12');
   assert.equal(safeNext('/library?q=house&mine=1'), '/library?q=house&mine=1');

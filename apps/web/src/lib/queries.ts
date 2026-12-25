@@ -15,9 +15,13 @@ const POLL_MS = 2000;
 /** The logged-in user, or null for a guest. The shell sends guests to the login page. */
 export const meQuery = queryOptions({
   queryKey: ['me'],
-  queryFn: async () => {
+  queryFn: async ({ client }): Promise<User | null> => {
     try {
-      return await getJson<User>('/auth/me');
+      const user = await getJson<User>('/auth/me');
+      const before = client.getQueryData<User | null>(['me']);
+      // Someone else logged in in another tab. Start again, so that no song of the last user stays.
+      if (before && before.id !== user.id) window.location.reload();
+      return user;
     } catch (error) {
       if (isGuestError(error)) return null;
       throw error;

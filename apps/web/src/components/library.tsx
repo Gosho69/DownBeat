@@ -21,7 +21,8 @@ export function Library() {
   const search = params.get('q') ?? '';
   const mine = params.get('mine') === '1';
   const tracks = useInfiniteQuery(tracksQuery(search, mine));
-  const rows = tracks.data?.pages.flat() ?? [];
+  // By id, because a song added since the first page pushes its last song onto the next page too.
+  const rows = [...new Map(tracks.data?.pages.flat().map((track) => [track.id, track])).values()];
 
   const { upload, stop } = useUpload();
   const [open, setOpen] = useState(false);

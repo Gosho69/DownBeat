@@ -56,7 +56,6 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     try {
       await uploadFile(file, genre, onProgress, controller.signal);
       setUpload({ status: 'done', name });
-      client.invalidateQueries({ queryKey: ['tracks'] });
       return true;
     } catch (error) {
       if (isGuestError(error)) endSession(client);
@@ -68,6 +67,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
       return false;
     } finally {
       running.current = null;
+      // Also after a lost connection, because the song may have arrived.
+      client.invalidateQueries({ queryKey: ['tracks'] });
     }
   }
 

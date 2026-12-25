@@ -35,9 +35,13 @@ export function AuthPage({ mode }: { mode: keyof typeof TEXT }) {
   const client = useQueryClient();
   // A ref changes at once. submit.isPending would still be false for a very quick second Enter.
   const sending = useRef(false);
+  const registered = useRef(''); // the email, if only the login after it went wrong
   const submit = useMutation({
     mutationFn: async (account: { email: string; password: string }) => {
-      if (mode === 'register') await postJson('/auth/register', account);
+      if (mode === 'register' && registered.current !== account.email) {
+        await postJson('/auth/register', account);
+        registered.current = account.email;
+      }
       await postJson('/auth/login', account); // sets the login cookies
       // Without this check, a browser that drops them comes back here and nobody knows why.
       if ((await client.fetchQuery({ ...meQuery, staleTime: 0 })) === null) {

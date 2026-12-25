@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { api } from '@/lib/api';
+import { logout as sendLogout } from '@/lib/api';
 import { endSession, meQuery } from '@/lib/queries';
 import { ErrorNote } from './error-note';
 import { LibraryIcon, LogOutIcon } from './icons';
@@ -19,8 +19,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const me = useQuery(meQuery);
   const isGuest = me.data === null;
   const logout = useMutation({
-    mutationFn: () => api('/auth/logout', { method: 'POST' }),
-    onSuccess: () => endSession(client),
+    mutationFn: sendLogout,
+    onSuccess: async () => {
+      await client.cancelQueries(); // a late answer must not bring the user back
+      endSession(client);
+    },
   });
   const loggedOut = logout.isSuccess;
 

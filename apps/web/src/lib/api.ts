@@ -65,6 +65,13 @@ export async function api(path: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
+/** Delete the login cookies. */
+export async function logout(): Promise<void> {
+  // The answer to a running refresh would set new cookies after we have deleted them.
+  await refreshing?.catch(() => {});
+  await api('/auth/logout', { method: 'POST' });
+}
+
 export async function getJson<T>(path: string): Promise<T> {
   return (await api(path)).json();
 }

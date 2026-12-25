@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { api, ApiError, toApiError } from './api.ts';
+import { api, ApiError, logout, toApiError } from './api.ts';
 
 let requests: string[];
 let sessionValid: boolean;
@@ -49,6 +49,25 @@ test('a request that is still refused after the refresh is not sent a third time
 test('a broken server during the refresh does not look like a logout', async () => {
   refreshStatus = 503;
   await assert.rejects(api('/tracks'), { status: 503 });
+});
+
+test('logout waits for a running refresh, whose answer would log the user in again', async () => {
+  let answerRefresh = () => {};
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    if (url === '/api/auth/refresh') {
+      await new Promise<void>((resolve) => (answerRefresh = resolve));
+      requests.push('refreshed');
+    }
+    return new Response('{}', { status: requests.length === 1 ? 401 : 200 });
+  };
+  const request = api('/tracks');
+  await new Promise((resolve) => setTimeout(resolve));
+  const loggingOut = logout();
+  await new Promise((resolve) => setTimeout(resolve));
+  answerRefresh();
+  await Promise.all([request, loggingOut]);
+  assert.ok(requests.indexOf('refreshed') < requests.indexOf('/api/auth/logout'));
 });
 
 test('a wrong password does not start a refresh', async () => {

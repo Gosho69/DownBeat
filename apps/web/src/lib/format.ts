@@ -39,7 +39,8 @@ export function withFilter(currentSearch: string, name: 'q' | 'mine', value: str
   const params = new URLSearchParams(currentSearch);
   if (value) params.set(name, value);
   else params.delete(name);
-  return params.size > 0 ? `/library?${params}` : '/library';
+  const query = params.toString(); // params.size would be shorter, but Safari 16 has no size
+  return query ? `/library?${query}` : '/library';
 }
 
 /** Where to go after login. Only our own pages, so a link can't send people to another site. */

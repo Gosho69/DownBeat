@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect } from 'react';
 import type { Track } from '@downbeat/shared';
 import { ApiError } from '@/lib/api';
 import { asSentence, GENRE_NAMES, licenceName } from '@/lib/format';
@@ -16,12 +15,9 @@ import { TrackStatus } from './track-status';
 export function TrackPage({ id }: { id: number }) {
   const { data: track, error, refetch } = useQuery(trackQuery(id));
 
-  useEffect(() => {
-    if (track) document.title = `${track.title} - DownBeat`;
-  }, [track]);
-
   return (
     <>
+      <title>{`${track?.title ?? 'Song'} - DownBeat`}</title>
       <Link
         href="/library"
         className="-ml-1 inline-flex h-11 items-center gap-2 rounded-md px-1 font-medium text-muted hover:text-text"

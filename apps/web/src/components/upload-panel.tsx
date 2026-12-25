@@ -108,7 +108,8 @@ function Progress({ name, percent, secondsLeft }: ProgressProps) {
           <div className="h-full bg-main" style={{ width: `${percent}%` }} />
         </div>
       </div>
-      <Button onClick={stop}>Stop</Button>
+      {/* Once everything is sent, the server keeps the song and stopping is too late. */}
+      {!sent && <Button onClick={stop}>Stop</Button>}
     </div>
   );
 }
