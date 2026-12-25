@@ -13,6 +13,7 @@ from downbeat.mixing import MixError, MixPlan, build_variants
 from downbeat.mixing.fit import match_problems
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
+from downbeat.scorer.pick import pick_by_sound
 from downbeat.worker.queue import clear_queue, enqueue_analysis, enqueue_mix
 
 
@@ -52,7 +53,7 @@ def mix_tracks(mix_id: int) -> None:
         a, b = (load(analysis_path(track_id)) for track_id, _, _ in tracks)
         # The analysis of a library track was made elsewhere, so say where the audio is now.
         a.file, b.file = (str(path) for _, path, _ in tracks)
-        plans = build_variants(a, b)
+        plans = pick_by_sound(a, b, build_variants(a, b))
         write_variants(a, b, plans, mix_folder(mix_id))
         problems = match_problems(a, b)
     except (AudioError, MixError) as e:

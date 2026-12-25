@@ -14,6 +14,7 @@ from downbeat.mixing import MixError, build_variants
 from downbeat.mixing.fit import match_problems
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
+from downbeat.scorer.pick import pick_by_sound
 
 
 def analyse_command(args: argparse.Namespace) -> None:
@@ -63,7 +64,7 @@ def mix_command(args: argparse.Namespace) -> None:
             tracks.append(track)
         problems = match_problems(*tracks)
         print(f"Not recommended: {', '.join(problems)}." if problems else "Good match.")
-        plans = build_variants(*tracks)
+        plans = pick_by_sound(*tracks, build_variants(*tracks))
         paths = write_variants(*tracks, plans, out_dir)
     except (AudioError, MixError) as e:
         sys.exit(f"Can't mix these tracks: {e}")
