@@ -18,7 +18,7 @@ export function BandCanvas({ bands }: { bands: Bands }) {
   useEffect(() => {
     const canvas = ref.current!;
     // Runs now and after every change of size.
-    const observer = new ResizeObserver(() => draw(canvas, bands));
+    const observer = new ResizeObserver(() => drawBands(canvas, bands, bands));
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [bands]);
@@ -26,22 +26,28 @@ export function BandCanvas({ bands }: { bands: Bands }) {
   return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 size-full" />;
 }
 
-function draw(canvas: HTMLCanvasElement, bands: Bands) {
+/** Draws one waveform above the middle line and one below it. */
+export function drawBands(canvas: HTMLCanvasElement, above: Bands, below: Bands) {
   const scale = window.devicePixelRatio;
   const width = (canvas.width = Math.round(canvas.clientWidth * scale));
   const height = (canvas.height = Math.round(canvas.clientHeight * scale));
+  const middle = Math.round(height / 2);
   const context = canvas.getContext('2d')!;
   const styles = getComputedStyle(canvas);
 
   for (const layer of LAYERS) {
-    const values = bands[layer.band];
     context.fillStyle = styles.getPropertyValue(layer.color);
     for (let x = 0; x < width; x++) {
-      // The loudest value that falls on this pixel.
-      const first = Math.floor((x * values.length) / width);
-      const last = Math.max(first + 1, Math.floor(((x + 1) * values.length) / width));
-      const size = Math.max(...values.slice(first, last)) * layer.height * height;
-      context.fillRect(x, (height - size) / 2, 1, size);
+      const up = loudestAt(above[layer.band], x, width) * layer.height * middle;
+      const down = loudestAt(below[layer.band], x, width) * layer.height * middle;
+      context.fillRect(x, middle - up, 1, up + down);
     }
   }
+}
+
+/** The loudest value that falls on pixel x. */
+function loudestAt(values: number[], x: number, width: number): number {
+  const first = Math.floor((x * values.length) / width);
+  const last = Math.max(first + 1, Math.floor(((x + 1) * values.length) / width));
+  return Math.max(...values.slice(first, last));
 }
