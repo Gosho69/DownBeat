@@ -1,12 +1,16 @@
 """Download a genre-balanced set of Creative Commons tracks from Jamendo.
 
+The first run chooses the tracks and writes the manifest. Later runs only download what is
+missing from it: the most popular tracks change every day, and the splits, analyses and training
+clips belong to these ones. To choose new tracks, delete the manifest first.
+
 Needs a free client id from https://devportal.jamendo.com in .env as JAMENDO_CLIENT_ID.
 Audio goes to data/audio/jamendo/ (gitignored). The manifest goes to ml/data/manifests/
 (in git), next to a local credits list. No-Derivatives (ND) tracks are skipped: transitions are
 derivatives, so ND music can't be used.
 
 Usage (from backend/):
-    uv run python ../ml/scripts/jamendo_download.py --per-group 80
+    uv run python ../ml/scripts/jamendo_download.py
     uv run python ../ml/scripts/jamendo_download.py --per-group 80 --no-audio   # manifest only
 """
 
@@ -14,7 +18,7 @@ import argparse
 import os
 import time
 
-from _common import DATA, MANIFESTS, ROOT, client, download, get_json, write_csv
+from _common import DATA, MANIFESTS, ROOT, client, download, get_json, read_csv, write_csv
 from dotenv import load_dotenv
 
 API = "https://api.jamendo.com/v3.0/tracks/"
@@ -32,6 +36,7 @@ GROUPS: dict[str, list[str]] = {
 MAX_PER_ARTIST = 3  # spread the set over many artists so artist-grouped splits work
 MIN_S, MAX_S = 120, 480  # skip intros, sketches and hour-long tracks
 
+MANIFEST = MANIFESTS / "jamendo_tracks.csv"
 FIELDS = [
     "jamendo_id", "genre_group", "query_tag", "name", "artist_id", "artist_name",
     "album_name", "duration_s", "licence_url", "genres", "vocalinstrumental", "speed",
@@ -39,24 +44,26 @@ FIELDS = [
 ]  # fmt: skip
 
 
-def fetch_tag(http, client_id: str, tag: str, offset: int) -> list[dict]:
-    params = {
-        "client_id": client_id,
-        "format": "json",
-        "limit": 200,
-        "offset": offset,
-        "tags": tag,
-        "include": "musicinfo licenses",
-        "audiodlformat": "mp32",
-        "ccnd": "false",
-        "order": "popularity_total",
-        "durationbetween": f"{MIN_S}_{MAX_S}",
-    }
+def fetch(http, client_id: str, params: dict) -> list[dict]:
+    params = {"client_id": client_id, "format": "json", "audiodlformat": "mp32"} | params
     data = get_json(http, API, params)
     status = data.get("headers", {}).get("status")
     if status != "success":
         raise SystemExit(f"Jamendo API error: {data.get('headers')}")
     return data.get("results", [])
+
+
+def fetch_tag(http, client_id: str, tag: str, offset: int) -> list[dict]:
+    params = {
+        "limit": 200,
+        "offset": offset,
+        "tags": tag,
+        "include": "musicinfo licenses",
+        "ccnd": "false",
+        "order": "popularity_total",
+        "durationbetween": f"{MIN_S}_{MAX_S}",
+    }
+    return fetch(http, client_id, params)
 
 
 def usable(track: dict) -> bool:
@@ -107,7 +114,6 @@ def collect(http, client_id: str, per_group: int) -> list[dict]:
                             "speed": info.get("speed", ""),
                             "share_url": t["shareurl"],
                             "file": f"data/audio/jamendo/{tid}.mp3",
-                            "_url": t["audiodownload"],
                         }
                     )
                     if len(picked) >= per_group:
@@ -135,9 +141,23 @@ def write_attribution(rows: list[dict]) -> None:
     (MANIFESTS / "jamendo_attribution.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def download_audio(http, client_id: str, rows: list[dict]) -> None:
+    for i, r in enumerate(rows, 1):
+        dest = ROOT / r["file"]
+        if not dest.exists():
+            found = fetch(http, client_id, {"id": r["jamendo_id"]})
+            if found and found[0].get("audiodownload_allowed") and found[0].get("audiodownload"):
+                download(http, found[0]["audiodownload"], dest)
+            else:
+                print(f"    skipped (Jamendo no longer offers it): {r['jamendo_id']} {r['name']}")
+            time.sleep(1.0)  # be gentle: the Jamendo terms ask apps not to bulk-cache
+        if i % 25 == 0:
+            print(f"  audio {i}/{len(rows)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--per-group", type=int, default=80, help="tracks per genre group")
+    ap.add_argument("--per-group", type=int, default=80, help="tracks per genre group (first run)")
     ap.add_argument("--no-audio", action="store_true", help="write the manifest only")
     args = ap.parse_args()
 
@@ -147,17 +167,16 @@ def main() -> None:
         raise SystemExit("Set JAMENDO_CLIENT_ID in .env (free at https://devportal.jamendo.com)")
 
     with client() as http:
-        rows = collect(http, client_id, args.per_group)
-        write_csv(MANIFESTS / "jamendo_tracks.csv", rows, FIELDS)
+        if MANIFEST.exists():
+            rows = read_csv(MANIFEST)
+        else:
+            rows = collect(http, client_id, args.per_group)
+            write_csv(MANIFEST, rows, FIELDS)
         write_attribution(rows)
-        print(f"Manifest: {len(rows)} tracks -> ml/data/manifests/jamendo_tracks.csv")
+        print(f"Manifest: {len(rows)} tracks in {MANIFEST.relative_to(ROOT)}")
         if args.no_audio:
             return
-        for i, r in enumerate(rows, 1):
-            if download(http, r["_url"], ROOT / r["file"]):
-                time.sleep(1.0)  # be gentle: the Jamendo terms ask apps not to bulk-cache
-            if i % 25 == 0:
-                print(f"  audio {i}/{len(rows)}")
+        download_audio(http, client_id, rows)
     print(f"Audio in {DATA / 'audio' / 'jamendo'}")
 
 

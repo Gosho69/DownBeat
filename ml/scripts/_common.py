@@ -1,6 +1,7 @@
-"""Shared helpers for the data scripts: paths, HTTP with retries, CSV writing."""
+"""Shared helpers for the data scripts: paths, HTTP with retries, safe writing of files."""
 
 import csv
+import io
 import os
 import re
 import shutil
@@ -91,18 +92,49 @@ def download(http: httpx.Client, url: str, dest: Path, tries: int = 8, max_mb: i
     return True
 
 
-def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None) -> None:
+def write_text(path: Path, text: str) -> None:
+    """Write next to the file and rename, so a stop or a full disk never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fields = fields or (list(rows[0].keys()) if rows else [])
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8", newline="")
+    tmp.replace(path)
+
+
+def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None) -> None:
+    if not rows and not fields:
+        raise ValueError(f"No rows for {path.name}, so it is left as it was")
+    text = io.StringIO()
+    w = csv.DictWriter(text, fieldnames=fields or list(rows[0]), extrasaction="ignore")
+    w.writeheader()
+    w.writerows(rows)
+    write_text(path, text.getvalue())
 
 
 def read_csv(path: Path) -> list[dict]:
     with path.open(newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+def keep_old_sheet(sheet: Path, rows: list[dict], shown: list[str], answers: list[str]) -> None:
+    """Copy a listening sheet before new rows replace it, if answers by ear would be lost.
+
+    An answer is lost when no new row has the same values in the `shown` columns.
+    """
+    if not sheet.exists():
+        return
+    new = {tuple(r[f] for f in shown) for r in rows}
+    lost = [
+        r
+        for r in read_csv(sheet)
+        if any((r[f] or "").strip() not in ("", "-") for f in answers)
+        and tuple(r.get(f) for f in shown) not in new
+    ]
+    if lost:
+        n = 1
+        while (old := sheet.with_name(f"{sheet.stem}_round{n}.csv")).exists():
+            n += 1
+        shutil.copy(sheet, old)
+        print(f"{len(lost)} answered rows are not in the new sheet. The old one is now {old.name}")
 
 
 def safe_name(text: str, max_len: int = 80) -> str:

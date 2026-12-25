@@ -20,7 +20,17 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from _common import DATA, MANIFESTS, ROOT, client, download, get_json, parse_range, write_csv
+from _common import (
+    DATA,
+    MANIFESTS,
+    ROOT,
+    client,
+    download,
+    get_json,
+    parse_range,
+    write_csv,
+    write_text,
+)
 
 ITEM = "mixotic.net_202209"
 META_URL = f"https://archive.org/metadata/{ITEM}"
@@ -128,8 +138,7 @@ def main() -> None:
     cache = DATA / "mixotic" / "metadata.json"
     with client() as http:
         if args.refresh or not cache.exists():
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(get_json(http, META_URL)), encoding="utf-8")
+            write_text(cache, json.dumps(get_json(http, META_URL)))
         meta = json.loads(cache.read_text(encoding="utf-8"))
 
         mixes, tracks = survey(meta)

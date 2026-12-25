@@ -2,8 +2,9 @@
 
 from collections import Counter
 
+import mix_check
 import pytest
-from _common import write_csv
+from _common import read_csv, write_csv
 from mix_check import FIELDS, MAX_PER_SONG, check_all_pairs, keep_ratings, pick_pairs, report
 
 
@@ -74,3 +75,17 @@ def test_a_sheet_from_before_the_fit_column_still_loads():
     new = [row(1)]
     keep_ratings(new, [old])
     assert new[0]["rating"] == ""
+
+
+def test_new_pairs_do_not_replace_a_rated_sheet(track, tmp_path, monkeypatch):
+    old = [row(1, rating="4.5")]
+    write(tmp_path / "mix_check.csv", old)
+    monkeypatch.setattr(mix_check, "ROOT", tmp_path)
+    monkeypatch.setattr(mix_check, "CLIPS", tmp_path / "clips")
+    monkeypatch.setattr(mix_check, "MANIFESTS", tmp_path)
+    monkeypatch.setattr(mix_check, "SHEET", tmp_path / "mix_check.csv")
+    monkeypatch.setattr(mix_check, "analysed_tracks", lambda: {"3": track(), "4": track()})
+    monkeypatch.setattr(mix_check, "write_variants", lambda *args: None)
+    mix_check.make_clips(1)
+    assert read_csv(tmp_path / "mix_check_round1.csv") == old
+    assert {r["a"] for r in read_csv(tmp_path / "mix_check.csv")} <= {"3", "4"}
