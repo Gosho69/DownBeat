@@ -108,13 +108,13 @@ def test_a_database_break_does_not_lose_the_result(
 def test_a_job_that_could_not_save_does_not_stay_half_done(
     sessions, tracks, after_job, monkeypatch
 ):
-    real = jobs.update_track
+    real = jobs.store
 
-    def time_is_up(*args, **values):  # the database was away until the time limit of the job
-        monkeypatch.setattr(jobs, "update_track", real)
+    def time_is_up(write):  # the database was away until the time limit of the job
+        monkeypatch.setattr(jobs, "store", real)
         raise JobTimeoutException
 
-    monkeypatch.setattr(jobs, "update_track", time_is_up)
+    monkeypatch.setattr(jobs, "store", time_is_up)
     after_job(2)
     main.main()
     assert statuses(sessions, tracks) == ["failed", "ready"]
