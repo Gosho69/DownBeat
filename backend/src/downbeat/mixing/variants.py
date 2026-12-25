@@ -16,6 +16,8 @@ MAX_PER_TECHNIQUE = 2
 MAX_PER_POINT = 3
 MAX_PER_ENTRY = 3  # so one bad entry point in B can't spoil all five
 MAX_SWITCHES = 3  # so two of the five are blends when the beats match
+MAX_SIMILAR = 3
+NEARLY = 0.05  # how much lower the score of a similar plan may be
 MIN_BARS = 24  # three phrases, enough for two exits in A
 
 
@@ -56,15 +58,54 @@ def make_plan(
     )
 
 
+def scored_candidates(a: Analysis, b: Analysis, tempo: Tempo) -> list[tuple]:
+    """Every candidate with its score and reasons, the best first."""
+    scored = [(c, *score_candidate(a, b, c, tempo)) for c in find_candidates(a, b, tempo)]
+    return sorted(scored, key=lambda s: -s[1])
+
+
+def within_limits(plans: list[MixPlan]) -> bool:
+    """True if these plans are different enough from each other."""
+    points = Counter((p.exit_bar, p.entry_bar) for p in plans)
+    entries = Counter(p.entry_bar for p in plans)
+    moves = Counter((p.technique, p.exit_bar, p.entry_bar) for p in plans)
+    return (
+        max(points.values()) <= MAX_PER_POINT
+        and max(entries.values()) <= MAX_PER_ENTRY
+        and max(moves.values()) == 1
+    )
+
+
+def similar_plans(a: Analysis, b: Analysis, plan: MixPlan) -> list[MixPlan]:
+    """The best other plans with the same moves on the mixer, but at other bars.
+
+    They must score nearly as high as this plan and be no worse for the vocals.
+    """
+
+    def vocals(reasons: list[Reason]) -> float:
+        return next(r.score for r in reasons if r.term == "vocals")
+
+    tempo = match_tempo(a, b)
+    found = []
+    for c, score, reasons in scored_candidates(a, b, tempo):
+        if score < plan.score - NEARLY or len(found) == MAX_SIMILAR:
+            break
+        same_technique = (c.technique, c.length_bars) == (plan.technique, plan.length_bars)
+        same_place = (c.exit_bar, c.entry_bar) == (plan.exit_bar, plan.entry_bar)
+        if same_technique and not same_place and vocals(reasons) >= vocals(plan.reasons):
+            other = make_plan(a, b, c, tempo, score, reasons)
+            if other.ramps == plan.ramps:  # also the same time to fade B in
+                found.append(other)
+    return found
+
+
 def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
     for track in (a, b):
         if len(track.bars) < MIN_BARS:
             raise MixError(f"{track.file}: only {len(track.bars)} bars, need {MIN_BARS}")
 
     tempo = match_tempo(a, b)
-    scored = [(c, *score_candidate(a, b, c, tempo)) for c in find_candidates(a, b, tempo)]
-    scored.sort(key=lambda s: -s[1])
-
+    scored = scored_candidates(a, b, tempo)
     plans = []
     techniques, points, entries, used = Counter(), Counter(), Counter(), set()
     switches = [s for s in scored if not s[0].length_bars]

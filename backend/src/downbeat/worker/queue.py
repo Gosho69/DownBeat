@@ -9,7 +9,7 @@ redis = Redis.from_url(settings.redis_url)
 queue = Queue("default", connection=redis)
 
 ANALYSE_TIMEOUT = "15m"
-MIX_TIMEOUT = "5m"
+MIX_TIMEOUT = "15m"
 
 
 def enqueue_analysis(track_id: int) -> None:

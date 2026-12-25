@@ -128,6 +128,33 @@ mean it picks better mixes than the rules (B0):
 longer belong. To get the clips of version 1, run it at commit `c76e542`. New clips need new
 embeddings, a new listening check and a new training.
 
+## MixScorer in the app
+
+The rules choose the five mixes: the techniques, the lengths and where they start. MixScorer can
+move them to other places, but that is off until the listening test below shows that it helps. To
+turn it on, set `USE_MIXSCORER=true` in `.env`, and restart the worker. Then, for each mix the
+worker renders up to three more mixes with the same moves that start at other bars, and MixScorer
+picks the one it scores highest. Its raw scores only compare mixes of the same two songs with the
+same moves, so the app doesn't show them. It learned to hear mistakes in a mix. Whether it also
+finds better places is not known yet.
+
+The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt`. MuQ (about 1.3
+GB) is downloaded with the first mix. If the file or MuQ is missing, or the beats of the two songs
+can't be matched, the rules decide alone.
+
+On an M4 Pro the setting adds about 14 seconds to a mix (median of 12 pairs of songs), and about
+30 to the first one after the worker starts. Probably about two thirds of that is rendering the
+extra mixes one after another. If the setting becomes the default, render them at the same time in
+`sound_scores()`: with 4 threads the rendering took half as long in a trial on a 4-core machine.
+
+To hear if MixScorer chooses better than the rules, analyse about 30 of your own songs with
+`uv run downbeat analyse <song>` from `backend/`. Then, from the main folder:
+
+```bash
+make blind-test     # pairs of mixes in data/checks/blind/, fill in all of sheet.csv there
+make blind-report   # after that: whose mixes you liked better
+```
+
 ## Test and lint
 
 ```bash
