@@ -15,7 +15,8 @@ export function Library() {
   const search = params.get('q') ?? '';
   const mine = params.get('mine') === '1';
 
-  const { upload, stop } = useUpload();
+  const { upload, stop, clearDone } = useUpload();
+  useEffect(() => clearDone, [clearDone]); // leaving the page: the message has been read
   const [open, setOpen] = useState(false);
   // Also open when you come back to this page while a song is uploading or after it failed.
   const sending = upload.status === 'sending';

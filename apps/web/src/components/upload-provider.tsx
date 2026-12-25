@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useEffect, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
 import type { Genre } from '@downbeat/shared';
 import { endSession, isGuestError } from '@/lib/queries';
 import { fileProblem, uploadFile } from '@/lib/upload';
@@ -16,6 +16,7 @@ type UploadContext = {
   upload: Upload;
   start: (file: File, genre: Genre | null) => Promise<boolean>; // true when it arrived
   stop: () => void;
+  clearDone: () => void; // forgets the message of a finished upload
 };
 
 const Context = createContext<UploadContext | null>(null);
@@ -28,6 +29,15 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
 
   // Logging out closes this provider. The rest of the song must not be sent any more.
   useEffect(() => () => running.current?.abort(), []);
+
+  // Closing or reloading the tab would lose the song, so the browser asks first.
+  const sending = upload.status === 'sending';
+  useEffect(() => {
+    if (!sending) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [sending]);
 
   async function start(file: File, genre: Genre | null): Promise<boolean> {
     if (running.current) return false; // a second click must not send the song twice
@@ -77,7 +87,12 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     else setUpload({ status: 'idle' });
   }
 
-  return <Context value={{ upload, start, stop }}>{children}</Context>;
+  const clearDone = useCallback(
+    () => setUpload((last) => (last.status === 'done' ? { status: 'idle' } : last)),
+    [],
+  );
+
+  return <Context value={{ upload, start, stop, clearDone }}>{children}</Context>;
 }
 
 export function useUpload(): UploadContext {

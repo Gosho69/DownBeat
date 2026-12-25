@@ -14,6 +14,7 @@ export function UploadPanel({ onDone }: { onDone: () => void }) {
   const { upload, start } = useUpload();
   const [file, setFile] = useState<File | null>(null);
   const [genre, setGenre] = useState('');
+  const [isNew, setIsNew] = useState(false); // chosen after the last try, so its error is old
 
   if (upload.status === 'sending') return <Progress {...upload} />;
 
@@ -21,6 +22,7 @@ export function UploadPanel({ onDone }: { onDone: () => void }) {
     <form
       onSubmit={async (event) => {
         event.preventDefault();
+        setIsNew(false);
         if (file && (await start(file, (genre || null) as Genre | null))) onDone();
       }}
       className="flex flex-col gap-5 rounded-lg border border-card-edge bg-paper p-5 shadow-card"
@@ -47,7 +49,10 @@ export function UploadPanel({ onDone }: { onDone: () => void }) {
               id="file"
               type="file"
               accept={ACCEPT}
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setIsNew(true);
+              }}
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </span>
@@ -77,7 +82,7 @@ export function UploadPanel({ onDone }: { onDone: () => void }) {
           Upload
         </Button>
       </div>
-      {upload.status === 'failed' && <ErrorNote message={upload.message} />}
+      {upload.status === 'failed' && !isNew && <ErrorNote message={upload.message} />}
     </form>
   );
 }
