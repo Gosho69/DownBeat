@@ -72,13 +72,12 @@ def test_songs_that_do_not_fit_are_mixed_with_a_warning(api, add_track, run_jobs
     assert "160 and 125 BPM" in mix["problems"][0]
 
 
-def test_a_short_track_fails_with_its_title(api, add_track, run_jobs):
+def test_a_song_that_is_too_short_is_refused(api, add_track):
     client = api("ana")
-    mix_id = ask(client, add_track("One"), add_track("Jingle", bars=10)).json()["id"]
-    run_jobs()
-    mix = client.get(f"/mixes/{mix_id}").json()
-    error = "Jingle is too short to mix: it has 10 bars and needs 24"
-    assert (mix["status"], mix["error"]) == ("failed", error)
+    refused = ask(client, add_track("One"), add_track("Jingle", bars=10))
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Jingle is too short to mix: it has 10 bars and needs 24"
+    assert client.get("/mixes").json() == []
 
 
 def test_unexpected_error_marks_the_mix_failed(api, add_track, run_jobs, monkeypatch):

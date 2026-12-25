@@ -139,6 +139,14 @@ def is_exported(client, set_id):
     return there
 
 
+def test_a_song_that_is_too_short_is_named(api, add_track):
+    client = api("ana")
+    set_id = new_set(client, add_track("One"), add_track("Jingle", bars=10))
+    refused = make_mixes(client, set_id)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Jingle is too short to mix: it has 10 bars and needs 24"
+
+
 def test_three_songs_become_one_file(api, add_track, run_jobs, data_dir):
     pytest.importorskip("python_stretch")
     client = api("ana")

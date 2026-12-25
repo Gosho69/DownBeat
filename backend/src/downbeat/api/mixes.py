@@ -35,8 +35,7 @@ def create_mix(body: MixIn, db: Db, user: CurrentUser) -> MixOut:
         raise HTTPException(400, "Choose two different tracks")
     a, b = find_track(db, user, body.a_id), find_track(db, user, body.b_id)
     for track in (a, b):
-        if track.status != "ready":
-            raise HTTPException(409, f"{track.title} is not analysed yet")
+        check_mixable(track)
     check_disk()
     # Locks the user's row until the commit, so parallel requests are counted one after another.
     db.refresh(user, with_for_update=True)
@@ -52,6 +51,17 @@ def create_mix(body: MixIn, db: Db, user: CurrentUser) -> MixOut:
         db.commit()
         raise
     return mix
+
+
+def check_mixable(track: Track) -> None:
+    """Refuse a song that the mixer can't use, before a mix is queued that can only fail."""
+    if track.status != "ready":
+        raise HTTPException(409, f"{track.title} is not analysed yet")
+    bars = len(read_analysis(track.id).bars) if analysis_path(track.id).exists() else MIN_BARS
+    if bars < MIN_BARS:
+        raise HTTPException(
+            409, f"{track.title} is too short to mix: it has {bars} bars and needs {MIN_BARS}"
+        )
 
 
 def check_disk() -> None:
