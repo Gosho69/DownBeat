@@ -8,6 +8,7 @@ from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Path
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -84,6 +85,14 @@ def existing(path: FilePath) -> FilePath:
     if not path.is_file():
         raise HTTPException(404, "The file is missing on the server")
     return path
+
+
+def sound(path: FilePath) -> FileResponse:
+    """A sound file. It answers Range requests, so a player can jump around.
+
+    The browser must not keep a copy, or the next person who logs in there could still open it.
+    """
+    return FileResponse(existing(path), headers={"Cache-Control": "no-store"})
 
 
 VisibleTrack = Annotated[Track, Depends(visible_track)]

@@ -206,7 +206,7 @@ def test_crate_names_are_trimmed_and_checked(api):
     client = api("ana")
     make_crate(client, f"  {'x' * 60}\n")
     assert in_crates(client) == {"x" * 60: []}
-    for name in ("", "   ", "x" * 61, "a\0b", None):
+    for name in ("", "   ", "\u200b", "x" * 61, "a\0b", None):
         answer = client.put(f"/crates/{uuid4()}", json={"name": name})
         assert answer.status_code == 422, repr(name)
     # Half of an emoji is valid JSON, but Postgres can't store it.

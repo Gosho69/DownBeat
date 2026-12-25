@@ -17,6 +17,7 @@ from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, Reason, positions
 from downbeat.mixing.structure import is_section_start, section_at
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.mixing.tempo import Tempo
+from downbeat.mixing.tutorial import join
 from downbeat.render.effects import gain
 
 WEIGHTS = {
@@ -254,11 +255,11 @@ def build_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[fl
 
 def fit_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[float, str]:
     fit = song_fit(a, b)
-    if fit.score >= GOOD_FIT:
-        text = "The songs are close in energy and mood"
-    else:
-        text = "The songs are far apart in energy and mood"
-    return fit.score, f"{text}: {', '.join(fit.problems)}." if fit.problems else f"{text}."
+    close = fit.score >= GOOD_FIT
+    text = f"The songs are {'close' if close else 'far apart'} in energy and mood"
+    if fit.problems:
+        text += (", but " if close else ": ") + join(fit.problems)
+    return fit.score, f"{text}."
 
 
 def style_term(a: Analysis, b: Analysis, c: Candidate, tempo: Tempo) -> tuple[float, str]:

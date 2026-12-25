@@ -8,7 +8,7 @@ import soundfile as sf
 from fastapi.responses import FileResponse
 
 from downbeat.analysis import AudioError, save
-from downbeat.api import auth, mixes, tracks
+from downbeat.api import auth, mixes
 from downbeat.api.main import app
 from downbeat.api.mixes import read_analysis
 from downbeat.core.files import analysis_path
@@ -75,6 +75,7 @@ def test_two_tracks_give_five_mixes(api, add_track, run_jobs, data_dir):
     for number in range(1, 6):
         sound = client.get(f"/mixes/{mix_id}/audio/{number}")
         assert (sound.status_code, sound.headers["content-type"]) == (200, "audio/mpeg")
+        assert sound.headers["cache-control"] == "no-store"
         technique = mix["plans"][number - 1]["technique"]
         file = data_dir / f"mixes/app/{mix_id}/{number}-{technique}.mp3"
         assert sound.content == file.read_bytes()
@@ -98,7 +99,8 @@ def test_a_short_track_fails_with_its_title(api, add_track, run_jobs):
     mix_id = ask(client, add_track("One"), add_track("Jingle", bars=10)).json()["id"]
     run_jobs()
     mix = client.get(f"/mixes/{mix_id}").json()
-    assert (mix["status"], mix["error"]) == ("failed", "Jingle: only 10 bars, need 24")
+    error = "Jingle is too short to mix: it has 10 bars and needs 24"
+    assert (mix["status"], mix["error"]) == ("failed", error)
 
 
 def test_unexpected_error_marks_the_mix_failed(api, add_track, run_jobs, monkeypatch):
@@ -196,7 +198,7 @@ def test_sending_audio_does_not_hold_a_database_connection(api, add_track, monke
             await super().__call__(scope, receive, send)
 
     monkeypatch.setitem(app.dependency_overrides, get_db, watched_db)
-    monkeypatch.setattr(tracks, "FileResponse", WatchedResponse)
+    monkeypatch.setattr("downbeat.api.deps.FileResponse", WatchedResponse)
     assert client.get(f"/tracks/{track_id}/audio").status_code == 200
     assert events == ["connection closed", "sending"]
 

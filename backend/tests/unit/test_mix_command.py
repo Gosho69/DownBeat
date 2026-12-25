@@ -58,5 +58,5 @@ def test_a_saved_analysis_is_found_for_a_name_with_brackets(track, tmp_path, run
 
 def test_mix_says_why_it_failed(track, tmp_path, run):
     a, b = saved_track(track, tmp_path, "a", 24), saved_track(track, tmp_path, "b", 10)
-    with pytest.raises(SystemExit, match="only 10 bars, need 24"):
+    with pytest.raises(SystemExit, match="too short to mix: it has 10 bars and needs 24"):
         run(a, b)

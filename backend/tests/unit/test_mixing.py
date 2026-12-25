@@ -200,6 +200,18 @@ def test_score_and_reasons_of_a_perfect_mix(track):
     ]
 
 
+def test_the_fit_reason_says_what_is_different(track):
+    blend = Candidate("bass_swap", 80, 0, 16)
+    bright = {"bar_levels": [[-20.0, -20.0, -10.0, -90.0, -20.0]] * 96}
+    text = reason(track(), track(145, camelot="8B"), blend, "fit").text
+    assert text == (
+        "The songs are close in energy and mood, but the pace is different and one is in major"
+        " and the other in minor."
+    )
+    text = reason(track(), track(145, camelot="8B", **bright), blend, "fit").text
+    assert text.startswith("The songs are far apart in energy and mood: the pace is different ")
+
+
 def test_each_term_drops_for_its_own_problem(track):
     a, blend, cut = track(), Candidate("bass_swap", 80, 0, 16), Candidate("cut", 80, 0, 0)
     assert reason(a, track(camelot="2B"), blend, "key").score == 0
@@ -244,7 +256,7 @@ def test_any_pair_gives_five_different_mixes(track, x, y):
 
 
 def test_tracks_that_are_too_short_are_refused(track):
-    with pytest.raises(MixError, match="only 16 bars"):
+    with pytest.raises(MixError, match="it has 16 bars"):
         build_variants(track(song=[("verse", 16)]), track())
 
 

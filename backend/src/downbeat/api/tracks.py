@@ -12,7 +12,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
 
 from downbeat.analysis.audio import MAX_BYTES
-from downbeat.api.deps import CurrentUser, Db, VisibleTrack, existing
+from downbeat.api.deps import CurrentUser, Db, VisibleTrack, existing, sound
 from downbeat.api.schemas import MAX_ID, NO_NUL, AnalysisOut, Genre, TrackOut
 from downbeat.core.files import UPLOADS, analysis_path, data_path, preview_path
 from downbeat.db.models import Track
@@ -158,8 +158,8 @@ def get_analysis(track: VisibleTrack) -> AnalysisOut:
 
 @router.get("/{track_id}/audio", response_class=FileResponse)
 def get_audio(track: VisibleTrack) -> FileResponse:
-    """The audio file. FileResponse answers Range requests, so a player can jump around."""
-    return FileResponse(existing(data_path(track.audio_path)))
+    """The audio file."""
+    return sound(data_path(track.audio_path))
 
 
 @router.get("/{track_id}/preview", response_class=FileResponse)
@@ -167,4 +167,4 @@ def get_preview(track: VisibleTrack) -> FileResponse:
     """30 seconds from the best part of the track."""
     if track.status != "ready":
         raise HTTPException(409, "This track has no preview yet")
-    return FileResponse(existing(preview_path(track.id)))
+    return sound(preview_path(track.id))

@@ -101,8 +101,11 @@ def similar_plans(a: Analysis, b: Analysis, plan: MixPlan) -> list[MixPlan]:
 
 def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
     for track in (a, b):
-        if len(track.bars) < MIN_BARS:
-            raise MixError(f"{track.file}: only {len(track.bars)} bars, need {MIN_BARS}")
+        bars = len(track.bars)
+        if bars < MIN_BARS:
+            raise MixError(
+                f"{track.file} is too short to mix: it has {bars} bars and needs {MIN_BARS}"
+            )
 
     tempo = match_tempo(a, b)
     scored = scored_candidates(a, b, tempo)
