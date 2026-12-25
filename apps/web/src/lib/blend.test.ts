@@ -15,6 +15,7 @@ import {
   fitWord,
   morphBands,
   planFacts,
+  plansFit,
 } from './blend.ts';
 
 const FLICK = 0.02;
@@ -411,4 +412,14 @@ test('fit words', () => {
 
 test('a mix of songs that are a poor match is never called great', () => {
   assert.deepEqual([fitWord(0.93, true), fitWord(0.69, true)], ['Good', 'Risky']);
+});
+
+test('a mix no longer fits a song that has too few bars after a new analysis', () => {
+  const [a, b] = [makeSong(120), makeSong(120)];
+  const plan = makePlan({ exit_bar: 40, entry_bar: 8 });
+  const cut = (song: Analysis, bars: number) => ({ ...song, bars: song.bars.slice(0, bars) });
+  assert.equal(plansFit([plan], cut(a, 41), cut(b, 9)), true);
+  assert.equal(plansFit([plan], cut(a, 40), b), false);
+  assert.equal(plansFit([plan], a, cut(b, 8)), false);
+  assert.equal(plansFit([makePlan({ exit_bar: 1 }), plan], cut(a, 40), b), false);
 });
