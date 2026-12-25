@@ -6,11 +6,11 @@ import { Text } from './text';
 export function Toast({ text, onUndo }: { text: string; onUndo: () => void }) {
   return (
     <View style={styles.toast}>
-      <Text numberOfLines={1} style={styles.text}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={styles.text}>
         {text}
       </Text>
       <Pressable role="button" onPress={onUndo} style={styles.undo}>
-        <Text kind="action" color="accent">
+        <Text kind="action" color="accent" maxFontSizeMultiplier={1.4}>
           Undo
         </Text>
       </Pressable>
