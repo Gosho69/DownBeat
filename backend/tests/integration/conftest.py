@@ -10,7 +10,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
-from rq import Queue, SimpleWorker
+from rq import Queue
 from sqlalchemy.orm import sessionmaker
 
 from downbeat.analysis import Analysis, save
@@ -21,9 +21,18 @@ from downbeat.db.models import Track, User
 from downbeat.db.session import engine, get_db
 from downbeat.worker import jobs
 from downbeat.worker import queue as queue_module
+from downbeat.worker.main import Worker
 
 PASSWORD = "correct horse"
 SR = 44100
+
+
+class JobRunner(Worker):
+    """The app's worker without its clean start after a job that failed. That would also queue
+    the waiting rows of the development database."""
+
+    def start_clean(self) -> None:
+        pass
 
 
 @pytest.fixture
@@ -84,7 +93,7 @@ def run_jobs(monkeypatch, analysed):
     queue = Queue("downbeat-tests", connection=queue_module.redis)
     monkeypatch.setattr(queue_module, "queue", queue)
     # burst: stop when the queue is empty
-    yield lambda: SimpleWorker([queue], connection=queue.connection).work(burst=True)
+    yield lambda: JobRunner([queue], connection=queue.connection).work(burst=True)
     for registry in (queue, queue.finished_job_registry, queue.failed_job_registry):
         for job_id in registry.get_job_ids():
             queue.fetch_job(job_id).delete()
