@@ -3,6 +3,7 @@
 import { MutationObserver, type QueryClient } from '@tanstack/react-query';
 import type { DjSet } from '@downbeat/shared';
 
+export const setsKey = ['sets'];
 export const setKey = (id: number) => ['set', id];
 export const setEditKey = (id: number) => ['edit-set', id];
 
@@ -52,6 +53,8 @@ export function createSetEdits(
     // The failed change may have arrived after all, so look once more.
     if (failed) client.invalidateQueries({ queryKey: setKey(id) });
     failed = false;
+    // The list of sets may be on the page by now, and it was loaded before this change.
+    client.invalidateQueries({ queryKey: setsKey });
   }
 
   /** `change` makes the new set for the page, `send` tells the server about it. */

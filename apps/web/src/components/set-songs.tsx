@@ -206,7 +206,7 @@ function TransitionLine(props: LineProps) {
               />
             )}
             <Link
-              href={`/studio/${mix_id}`}
+              href={`/studio/${mix_id}${chosen ? `?plan=${chosen.number}` : ''}`}
               prefetch={false}
               aria-label={`FLX4 steps, ${names}`}
               className={buttonStyle('secondary')}

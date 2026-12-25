@@ -18,12 +18,11 @@ export function usePreview(transitions: Transition[]) {
     ...mixSoundQuery(picked?.mixId ?? 0, picked?.number ?? 0),
     enabled: isThere,
   });
-  const player = usePlayer(isThere ? sound.data : undefined);
-  const loading = isThere && player.waiting && !sound.isError;
+  const player = usePlayer(isThere ? sound.data : undefined, !isThere || sound.isError);
 
   function toggle(next: Preview) {
     const isSame = isThere && next.mixId === picked?.mixId;
-    if (isSame && (player.playing || loading)) return player.pause();
+    if (isSame && (player.playing || player.waiting)) return player.pause();
     if (!isSame) {
       player.stop();
       setPicked(next);
@@ -36,7 +35,7 @@ export function usePreview(transitions: Transition[]) {
   return {
     mixId: isThere ? picked!.mixId : null, // the transition that was played last
     playing: player.playing,
-    loading,
+    loading: player.waiting,
     unplayable: player.unplayable,
     error: sound.error,
     toggle,

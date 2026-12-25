@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * Plays a sound with the browser's own <audio> element. Render that element with `audioProps`.
- * Another `sound` stops the one before and starts from 0.
+ * Another `sound` stops the one before and starts from 0. `isLost` says that the sound won't come.
  */
-export function usePlayer(sound: Blob | undefined) {
+export function usePlayer(sound: Blob | undefined, isLost = false) {
   const audio = useRef<HTMLAudioElement>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false); // to play as soon as the sound is there
   const [unplayable, setUnplayable] = useState(false);
+  // Or it would start by itself when the sound comes after all, perhaps an hour later.
+  if (isLost && waiting) setWaiting(false);
 
   useEffect(() => {
     if (!sound) return;

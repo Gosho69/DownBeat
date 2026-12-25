@@ -3,6 +3,7 @@
     "name": "DownBeat Dig",
     "slug": "downbeat-dig",
     "version": "1.0.0",
+    "platforms": ["ios", "android"],
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "downbeat",

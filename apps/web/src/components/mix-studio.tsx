@@ -15,17 +15,22 @@ import { Numbers } from './numbers';
 import { TransitionList } from './transition-list';
 import { usePlayer } from './use-player';
 
-type Props = { mix: Mix; plans: MixPlan[]; a: Analysis; b: Analysis };
+type Props = {
+  mix: Mix;
+  plans: MixPlan[];
+  first: number; // the plan to open. If there is no such plan, the best one opens.
+  a: Analysis;
+  b: Analysis;
+};
 
 /** A finished mix: the console with both songs, the list of transitions, and how to do them. */
-export function MixStudio({ mix, plans, a, b }: Props) {
-  const [selected, setSelected] = useState(0);
+export function MixStudio({ mix, plans, first, a, b }: Props) {
+  const [selected, setSelected] = useState(plans[first] ? first : 0);
   const plan = plans[selected];
   const clip = useMemo(() => clipTiming(plan, a, b), [plan, a, b]);
   const bars = useMemo(() => clipBars(plan, a, clip), [plan, a, clip]);
   const sound = useQuery(mixSoundQuery(mix.id, selected + 1));
-  const player = usePlayer(sound.data);
-  const loading = player.waiting && !sound.isError;
+  const player = usePlayer(sound.data, sound.isError);
   const bandsA = useSongBands(mix.a.id, a);
   const bandsB = useSongBands(mix.b.id, b);
 
@@ -36,7 +41,7 @@ export function MixStudio({ mix, plans, a, b }: Props) {
   }
 
   function toggle() {
-    if (player.playing || loading) return player.pause();
+    if (player.playing || player.waiting) return player.pause();
     if (sound.isError) sound.refetch();
     player.play();
   }
@@ -74,11 +79,11 @@ export function MixStudio({ mix, plans, a, b }: Props) {
           <Button
             kind="primary"
             className="size-14! px-0"
-            aria-label={loading ? 'Loading' : player.playing ? 'Pause' : 'Play'}
+            aria-label={player.waiting ? 'Loading' : player.playing ? 'Pause' : 'Play'}
             disabled={player.unplayable}
             onClick={toggle}
           >
-            {loading ? <SpinnerIcon /> : player.playing ? <PauseIcon /> : <PlayIcon />}
+            {player.waiting ? <SpinnerIcon /> : player.playing ? <PauseIcon /> : <PlayIcon />}
           </Button>
           <p className="font-mono text-readout tabular-nums">
             {formatTime(player.time)}
@@ -120,7 +125,7 @@ export function MixStudio({ mix, plans, a, b }: Props) {
           plans={plans}
           selected={selected}
           playing={player.playing}
-          loading={loading}
+          loading={player.waiting}
           unplayable={player.unplayable}
           hasProblems={mix.problems !== null && mix.problems.length > 0}
           onSelect={select}
