@@ -89,5 +89,12 @@ def test_mixotic_takes_each_track_of_a_trusted_transition_once(tmp_path, monkeyp
     assert found[0].out == analyse_tracks.MIXOTIC_OUT / "007" / "01_St. X.json"
 
 
+def test_the_library_can_be_filled_without_mixotic_audio(monkeypatch, capsys):
+    monkeypatch.setattr(analyse_tracks, "mixotic_jobs", lambda: [])
+    monkeypatch.setattr("sys.argv", ["analyse_tracks.py", "--mixotic"])
+    analyse_tracks.main()  # no error, so `make analyse-all` doesn't fail
+    assert "No Mixotic audio" in capsys.readouterr().out
+
+
 def test_the_api_knows_the_same_genres_as_the_analysis():
     assert set(get_args(Genre)) == set(TEMPO_RANGES)

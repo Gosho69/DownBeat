@@ -21,6 +21,8 @@ router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 EXTENSIONS = {".mp3", ".wav", ".flac", ".aiff", ".aif", ".m4a", ".aac", ".ogg"}
 
+NO_NUL = r"^[^\x00]*$"  # Postgres can't store this character in a text
+
 # Shows a file picker for the upload in /docs.
 RAW_BODY = {
     "requestBody": {
@@ -34,9 +36,15 @@ async def save_upload(
     request: Request,
     db: Db,
     user: CurrentUser,  # checked first, so guests can't fill the disk
-    filename: Annotated[str, Query(min_length=1, max_length=255)],
-) -> str:
-    """Write the request body to data/uploads/ and return its path inside data/.
+    filename: Annotated[str, Query(min_length=1, max_length=255, pattern=NO_NUL)],
+    title: Annotated[str | None, Query(min_length=1, max_length=200, pattern=NO_NUL)] = None,
+    artist: Annotated[str | None, Query(min_length=1, max_length=200, pattern=NO_NUL)] = None,
+    genre: Genre | None = None,
+) -> Track:
+    """Write the request body to data/uploads/ and return the new track, not yet in the database.
+
+    All parameters are here and not in upload_track, so a wrong one is refused before the file
+    is written.
 
     The body is the file itself, not a form. FastAPI would store a whole form before calling
     us, while here we count the bytes as they arrive and stop at the limit.
@@ -48,6 +56,14 @@ async def save_upload(
     audio_path = f"{UPLOADS}/{uuid4().hex}{extension}"
     path = data_path(audio_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    track = Track(
+        owner_id=user.id,
+        title=title or Path(filename).stem[:200],
+        artist=artist,
+        genre=genre,
+        source="upload",
+        audio_path=audio_path,
+    )
     db.commit()  # gives the database connection back, because a slow upload can take minutes
     size = 0
     try:
@@ -62,28 +78,12 @@ async def save_upload(
     except BaseException:  # also when the client disconnects halfway
         path.unlink(missing_ok=True)
         raise
-    return audio_path
+    return track
 
 
 @router.post("", status_code=202, openapi_extra=RAW_BODY)
-def upload_track(
-    db: Db,
-    user: CurrentUser,
-    audio_path: Annotated[str, Depends(save_upload)],
-    filename: str,
-    title: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
-    artist: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
-    genre: Genre | None = None,
-) -> TrackOut:
+def upload_track(db: Db, track: Annotated[Track, Depends(save_upload)]) -> TrackOut:
     """Store an uploaded file and queue its analysis. Poll GET /tracks/{id} for the status."""
-    track = Track(
-        owner_id=user.id,
-        title=title or Path(filename).stem[:200],
-        artist=artist,
-        genre=genre,
-        source="upload",
-        audio_path=audio_path,
-    )
     db.add(track)
     db.commit()  # before queueing, or the worker could look for a track that isn't there yet
     try:
@@ -91,7 +91,7 @@ def upload_track(
     except RedisError:  # don't keep a track that will never be analysed
         db.delete(track)
         db.commit()
-        data_path(audio_path).unlink(missing_ok=True)
+        data_path(track.audio_path).unlink(missing_ok=True)
         raise
     return track
 
@@ -100,7 +100,7 @@ def upload_track(
 def list_tracks(
     db: Db,
     user: CurrentUser,
-    q: Annotated[str | None, Query(max_length=200)] = None,
+    q: Annotated[str | None, Query(max_length=200, pattern=NO_NUL)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[TrackOut]:

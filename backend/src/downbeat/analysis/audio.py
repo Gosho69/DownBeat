@@ -64,7 +64,9 @@ def decode(path: Path | str) -> Audio:
     samples = np.frombuffer(result.stdout, dtype=np.float32).reshape(-1, 2)
     if len(samples) > MAX_SECONDS * SR:
         raise AudioError(f"track is longer than {MAX_SECONDS // 60} min: {path.name}")
-    # A damaged file can hold samples that aren't numbers, and the key detection hangs on them.
-    if not np.isfinite(samples).all():
+    audio = Audio(samples=samples, sr=SR)
+    # A damaged file can hold samples that aren't numbers, or so large that their mean isn't one.
+    # The key detection hangs on them.
+    if not np.isfinite(audio.mono).all():
         raise AudioError(f"the sound is damaged: {path.name}")
-    return Audio(samples=samples, sr=SR)
+    return audio
