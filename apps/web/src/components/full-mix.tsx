@@ -33,20 +33,19 @@ export function FullMix({ ref, set, onPlay, onMakeAgain }: Props) {
   const query = fullMixQuery(set.id, fullMixVersion(set));
   const [wanted, setWanted] = useState(false); // it is large, so only for Play or Download
   const sound = useQuery({ ...query, enabled: wanted });
-  const player = usePlayer(sound.data);
+  const player = usePlayer(sound.data, sound.isError);
   const panel = useRef<HTMLElement>(null);
   useImperativeHandle(ref, () => ({
     pause: player.pause,
     focus: () => panel.current!.focus(),
   }));
   const [downloading, setDownloading] = useState(false);
-  const loading = player.waiting && !sound.isError;
   const duration = set.duration_s ?? 0;
   const songs = set.tracks.map(({ track, start_s }) => ({ track, start: start_s ?? 0 }));
   const current = songs.findLast(({ start }) => start <= player.time + 0.01);
 
   function toggle() {
-    if (player.playing || loading) return player.pause();
+    if (player.playing || player.waiting) return player.pause();
     onPlay();
     setWanted(true);
     if (sound.isError) sound.refetch();
@@ -56,7 +55,6 @@ export function FullMix({ ref, set, onPlay, onMakeAgain }: Props) {
   async function download() {
     if (downloading) return;
     setDownloading(true);
-    if (sound.isError) player.pause(); // or a Play that failed before would start now
     setWanted(true);
     try {
       // The same download as the one for the player, if that is running or done.
@@ -79,11 +77,11 @@ export function FullMix({ ref, set, onPlay, onMakeAgain }: Props) {
         <Button
           kind="primary"
           className="size-14! px-0"
-          aria-label={loading ? 'Loading' : player.playing ? 'Pause' : 'Play'}
+          aria-label={player.waiting ? 'Loading' : player.playing ? 'Pause' : 'Play'}
           disabled={player.unplayable}
           onClick={toggle}
         >
-          {loading ? <SpinnerIcon /> : player.playing ? <PauseIcon /> : <PlayIcon />}
+          {player.waiting ? <SpinnerIcon /> : player.playing ? <PauseIcon /> : <PlayIcon />}
         </Button>
         <p className="font-mono text-readout tabular-nums">
           {formatTime(player.time)}
