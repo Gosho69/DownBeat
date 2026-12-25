@@ -8,6 +8,7 @@ JWT_SECRET. Anyone can read a JWT, but nobody can change it without the secret.
 """
 
 from datetime import UTC, datetime, timedelta
+from threading import Semaphore
 
 import jwt
 from argon2 import PasswordHasher
@@ -22,6 +23,7 @@ LIFETIME = {"access": timedelta(hours=1), "refresh": timedelta(days=14)}
 MIN_SECRET_LENGTH = 32
 
 hasher = PasswordHasher()
+few_at_once = Semaphore(4)  # one hash needs 64 MB, so many logins at once would fill the memory
 # Checked when the email is unknown, so that a wrong email takes as long as a wrong password.
 UNKNOWN_USER_HASH = hasher.hash("no such user")
 
@@ -33,12 +35,14 @@ def check_secret() -> None:
 
 
 def hash_password(password: str) -> str:
-    return hasher.hash(password)
+    with few_at_once:
+        return hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     try:
-        hasher.verify(password_hash or UNKNOWN_USER_HASH, password)
+        with few_at_once:
+            hasher.verify(password_hash or UNKNOWN_USER_HASH, password)
     except VerifyMismatchError:
         return False
     return password_hash is not None
