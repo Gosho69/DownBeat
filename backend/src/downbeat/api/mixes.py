@@ -99,7 +99,8 @@ def list_matches(
             Track.id != track.id,
             or_(Track.owner_id == user.id, Track.owner_id.is_(None)),
         )
-    )
+    ).all()
+    db.close()  # gives the connection back, because comparing the songs is slow
     found = []
     for other in others:
         if not analysis_path(other.id).exists():
