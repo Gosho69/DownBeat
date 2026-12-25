@@ -2,8 +2,8 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useRef } from 'react';
 import { postJson } from '@/lib/api';
 import { safeNext } from '@/lib/format';
 import { meQuery } from '@/lib/queries';
@@ -105,17 +105,28 @@ export function AuthPage({ mode }: { mode: keyof typeof TEXT }) {
           </form>
           <p className="mt-6 text-muted">
             {text.question}{' '}
-            <Link
-              href={text.href}
-              className="inline-flex min-h-11 items-center font-semibold text-main-strong underline underline-offset-4 hover:text-main-strong-hover"
-            >
-              {text.link}
-            </Link>
+            <Suspense>
+              <OtherLink href={text.href} label={text.link} />
+            </Suspense>
           </p>
         </div>
       </main>
       <BarOfFour />
     </div>
+  );
+}
+
+/** Takes ?next= along, so that a new user also lands on the page they wanted. In Suspense,
+    because the address is only known in the browser. */
+function OtherLink({ href, label }: { href: string; label: string }) {
+  const query = useSearchParams().toString();
+  return (
+    <Link
+      href={query ? `${href}?${query}` : href}
+      className="inline-flex min-h-11 items-center font-semibold text-main-strong underline underline-offset-4 hover:text-main-strong-hover"
+    >
+      {label}
+    </Link>
   );
 }
 
