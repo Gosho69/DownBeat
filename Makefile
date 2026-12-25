@@ -3,7 +3,7 @@
 .PHONY: help check-tools setup setup-ml dev dev-api dev-worker dev-web dev-mobile migrate \
         api-types test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
-        analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
+        analyse analyse-all load-library embed-library analyse-check analyse-report sections-check sections-report \
         mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final \
         blind-test blind-report
 
@@ -110,6 +110,9 @@ analyse-all: ## Analyse every Jamendo track and the Mixotic tracks we train on (
 
 load-library: ## Put the analysed Jamendo tracks into the app's library
 	cd backend && uv run python ../ml/scripts/load_library.py
+
+embed-library: ## Let MuQ listen to the library, for the recommendations in Discover (minutes)
+	cd backend && uv run python ../ml/scripts/embed_library.py
 
 analyse-check: ## Write click-track clips and the check sheet for the analysed tracks
 	cd backend && uv run python ../ml/scripts/analyse_check.py --clips

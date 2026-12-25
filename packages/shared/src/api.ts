@@ -441,7 +441,10 @@ export interface paths {
     };
     /**
      * Discover
-     * @description Library tracks this user has not decided on and has in no crate, in random order.
+     * @description Library tracks this user has not decided on and has in no crate.
+     *
+     *     The songs closest to the user's taste come first, but every fifth one is random, so the user
+     *     also hears other styles. All are random as long as the user likes nothing.
      */
     get: operations['discover_discover_get'];
     put?: never;

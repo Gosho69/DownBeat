@@ -1,1 +1,1 @@
-"""Embedding-based recommendations for Dig."""
+"""Recommendations for Discover, from how the songs sound."""

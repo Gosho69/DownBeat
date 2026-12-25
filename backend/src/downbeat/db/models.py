@@ -7,6 +7,7 @@ database only keeps what the app searches and shows in lists.
 from datetime import datetime
 from uuid import UUID
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -186,3 +187,17 @@ class SetTrack(Base):
     )
     choice: Mapped[int | None]  # number of the plan the user picked, empty = automatic
     start_s: Mapped[float | None]  # when the song is first heard in the full mix
+
+
+class TrackEmbedding(Base):
+    """How a library track sounds, as numbers. Similar songs have similar numbers.
+
+    Written by ml/scripts/embed_library.py. In its own table, so lists of tracks don't load it.
+    """
+
+    __tablename__ = "track_embeddings"
+
+    track_id: Mapped[int] = mapped_column(
+        ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
+    )
+    embedding: Mapped[list[float]] = mapped_column(Vector(1024))
