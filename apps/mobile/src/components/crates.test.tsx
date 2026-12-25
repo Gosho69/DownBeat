@@ -413,6 +413,22 @@ describe('crates', () => {
     expect(crates()).toEqual([['Warm-up', []]]);
   });
 
+  test('a double tap on undo at the limit brings the crate back without an error', async () => {
+    change(...range(1, 49).map((i) => crate(`c${i}`)), crate('a'));
+    mockId = 'a';
+    await render(<CratePage />);
+    await press('Delete');
+    await screen.unmount();
+    await render(<Crates />);
+    const { onClick } = button('Undo').props;
+    await act(async () => {
+      onClick();
+      onClick();
+    });
+    expect(crates()).toHaveLength(50);
+    expect(screen.queryByText(/at most 50 crates/)).toBeNull();
+  });
+
   test('undo of a delete checks the limit again', async () => {
     change(crate('a'), add('a', 1));
     mockId = 'a';

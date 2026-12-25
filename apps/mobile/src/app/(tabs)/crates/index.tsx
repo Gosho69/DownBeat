@@ -25,8 +25,10 @@ export default function Crates() {
   const [toast, setToast] = useState<ToastContent | null>(null);
 
   const undo = useCallback((crate: Crate) => {
+    const { crates } = getLibrary().state;
+    if (crates.some(({ id }) => id === crate.id)) return; // the second tap of a double tap
     // By now there can be 50 others, made on another phone.
-    const problem = newCrateProblem(getLibrary().state.crates);
+    const problem = newCrateProblem(crates);
     if (problem) setToast({ text: problem });
     else if (act(...restoreCrate(crate))) setToast(null);
   }, []);
