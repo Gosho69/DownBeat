@@ -87,6 +87,7 @@ class AnalysisOut(BaseModel):
     lufs: float | None
     bars: list[float]  # start of every bar, in seconds
     sections: list[SectionOut]
+    preview_start_s: float  # where the 30-second preview begins in the song
     bar_levels: list[list[float]]  # per bar in dB: low, mid, high, vocals, drums
 
 

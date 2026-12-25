@@ -365,6 +365,8 @@ export interface components {
       bars: number[];
       /** Sections */
       sections: components['schemas']['SectionOut'][];
+      /** Preview Start S */
+      preview_start_s: number;
       /** Bar Levels */
       bar_levels: number[][];
     };
