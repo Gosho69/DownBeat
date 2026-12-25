@@ -11,6 +11,7 @@ from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.signal import butter, istft, sosfiltfilt, stft
 
 from downbeat.analysis.bars import HIGH_HZ, LOW_HZ
+from downbeat.mixing.plan import gain
 
 FILTER_START_HZ, FILTER_END_HZ = 20, 2000
 FILTER_WINDOW = 2048  # samples, 46 ms
@@ -20,15 +21,6 @@ ECHO_REPEATS = 8
 
 LIMIT = 0.89  # -1 dB, because MP3 encoding can add a little on top
 LIMITER_S = 0.1
-
-
-def gain(position: np.ndarray) -> np.ndarray:
-    """Fader or knob position (0-1) to gain.
-
-    On this curve two positions that add up to 1 give gains whose squares add up to 1. So
-    when one track fades out while the other fades in, the total power stays the same.
-    """
-    return np.sin(position * np.pi / 2)
 
 
 def eq(audio: np.ndarray, sr: int, low, mid, high) -> np.ndarray:

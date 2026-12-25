@@ -13,12 +13,11 @@ from downbeat.analysis.grid import BARS_PER_PHRASE
 from downbeat.analysis.key import camelot_distance
 from downbeat.mixing.candidates import bars_together, vocal_clash_bars
 from downbeat.mixing.fit import GOOD_FIT, song_fit
-from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, Reason, positions
+from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, Reason, gain, positions
 from downbeat.mixing.structure import is_section_start, section_at
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.mixing.tempo import Tempo
 from downbeat.mixing.tutorial import join
-from downbeat.render.effects import gain
 
 WEIGHTS = {
     "fit": 0.15,

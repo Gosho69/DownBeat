@@ -43,6 +43,15 @@ def positions(ramps: list[Ramp], control: str, beats: np.ndarray, flick: float) 
     return np.interp(beats, x, y)
 
 
+def gain(position: np.ndarray) -> np.ndarray:
+    """Fader or knob position (0-1) to gain.
+
+    On this curve two positions that add up to 1 give gains whose squares add up to 1. So
+    when one track fades out while the other fades in, the total power stays the same.
+    """
+    return np.sin(position * np.pi / 2)
+
+
 @dataclass(frozen=True)
 class Candidate:
     technique: str
