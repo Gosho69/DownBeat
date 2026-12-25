@@ -92,7 +92,7 @@
   --text-label: 13px;
   --text-label--line-height: 1.35;
   --font-display:
-    var(--font-archivo), var(--font-plex-sans), sans-serif; /* Archivo has no Cyrillic */
+    var(--font-archivo), var(--font-roboto-flex), sans-serif; /* Archivo has no Cyrillic */
   --font-sans: var(--font-plex-sans);
   --font-mono: var(--font-plex-mono);
 }
