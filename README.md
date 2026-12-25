@@ -115,6 +115,26 @@ is in `ml/reports/mixscorer-v1/`, so `make scorer-final` refuses to run again.
 longer belong. To get the clips of version 1, run it at commit `c76e542`. New clips need new
 embeddings, a new listening check and a new training.
 
+## MixScorer in the app
+
+The rules choose the five mixes: the techniques, the lengths and roughly where they start. For
+each one the worker renders up to three more mixes with the same moves that start at other bars,
+and MixScorer picks the one it scores highest. Its raw scores only compare mixes of the same two
+songs with the same moves, so the app doesn't show them. It learned to hear mistakes in a mix.
+Whether it also finds better places than the rules is what the listening test below checks.
+
+The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt` and restart the
+worker. MuQ (about 1.3 GB) is downloaded with the first mix. If the file or MuQ is missing, or the
+beats of the two songs can't be matched, the rules decide alone.
+
+To hear if MixScorer chooses better than the rules, analyse about 30 of your own songs with
+`uv run downbeat analyse <song>` from `backend/`. Then, from the main folder:
+
+```bash
+make blind-test     # pairs of mixes in data/checks/blind/, fill in all of sheet.csv there
+make blind-report   # after that: whose mixes you liked better
+```
+
 ## Test and lint
 
 ```bash

@@ -4,7 +4,8 @@
         api-types test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
-        mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final
+        mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final \
+        blind-test blind-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -149,6 +150,12 @@ scorer: ## Train MixScorer and show the results on the val split
 
 scorer-final: ## Train, test and save the final MixScorer (once, at the end)
 	cd backend && uv run python ../ml/scripts/train_scorer.py --final
+
+blind-test: ## Mix your own songs as the rules and as MixScorer choose, to compare blind (PAIRS=20)
+	cd backend && uv run python ../ml/scripts/blind_test.py --clips --pairs $(PAIRS)
+
+blind-report: ## Count the filled-in blind test sheet
+	cd backend && uv run python ../ml/scripts/blind_test.py
 
 models: ## Download trained model files (not released yet)
 	@echo "No models released yet. MixScorer v1 is trained, but its file is not on GitHub Releases."
