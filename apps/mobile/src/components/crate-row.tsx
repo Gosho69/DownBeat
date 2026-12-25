@@ -7,9 +7,9 @@ import { colors, space } from '@/lib/theme';
 import { ChevronRightIcon } from './icons';
 import { Text } from './text';
 
-type Props = { crate: Crate; onPress: (crate: Crate) => void };
+type Props = { crate: Crate; place: number; onPress: (crate: Crate) => void };
 
-export const CrateRow = memo(function CrateRow({ crate, onPress }: Props) {
+export const CrateRow = memo(function CrateRow({ crate, place, onPress }: Props) {
   const count = countTracks(crate.tracks.length);
   return (
     <Pressable
@@ -18,7 +18,7 @@ export const CrateRow = memo(function CrateRow({ crate, onPress }: Props) {
       onPress={() => onPress(crate)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.tile, { backgroundColor: crateColor(crate.id) }]} />
+      <View style={[styles.tile, { backgroundColor: crateColor(place) }]} />
       <View style={styles.texts}>
         <Text kind="title" numberOfLines={1}>
           {crate.name}

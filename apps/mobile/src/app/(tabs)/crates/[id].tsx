@@ -17,7 +17,7 @@ import { ToastArea, type ToastContent } from '@/components/toast';
 import { TrackLine } from '@/components/track-line';
 import { TrackSheet } from '@/components/track-sheet';
 import type { Crate } from '@/lib/actions';
-import { deleteCrate, putBack } from '@/lib/crates';
+import { deleteCrate, roomProblem } from '@/lib/crates';
 import { countTracks, describe, previewNote } from '@/lib/format';
 import { useKeepReady } from '@/lib/keep-ready';
 import { useMedia } from '@/lib/media';
@@ -36,13 +36,16 @@ export default function CratePage() {
   const crate = deleted ?? state.crates.find((other) => other.id === id);
   const tracks = crate?.tracks ?? [];
 
-  const [chosen, setChosen] = useState<{ id: number; play: boolean } | null>(null);
-  const [open, setOpen] = useState(false); // the sheet of the chosen song
+  // The song that plays or whose sheet is open.
+  const [chosen, setChosen] = useState<{ id: number; play: boolean; open: boolean } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [toast, setToast] = useState<ToastContent | null>(null);
   const [first, setFirst] = useState(0); // the row at the top, in steps
 
   const track = tracks.find((other) => other.id === chosen?.id);
+  // Removed, perhaps by a sync. If it comes back, it must not play or open by itself.
+  if (chosen && !track) setChosen(null);
+  if (renaming && !crate) setRenaming(false);
   const media = useMedia(track?.id ?? 0);
   const player = usePlayer(media.preview, useIsFocused(), chosen?.play);
   const note = track && previewNote(media, player.broken, offline);
@@ -74,38 +77,37 @@ export default function CratePage() {
 
   function play(other: Track) {
     if (other.id === track?.id) player.toggle();
-    else setChosen({ id: other.id, play: true });
+    else setChosen({ id: other.id, play: true, open: false });
   }
 
   function show(other: Track) {
-    if (other.id !== track?.id) setChosen({ id: other.id, play: false });
-    setOpen(true);
+    const play = other.id === chosen?.id && chosen.play;
+    setChosen({ id: other.id, play, open: true });
   }
 
   function remove(removed: Track) {
-    const place = tracks.findIndex((other) => other.id === removed.id);
-    if (place === -1) return;
-    act({ type: 'removeFromCrate', crateId: id, trackId: removed.id });
+    if (!act({ type: 'removeFromCrate', crateId: id, trackId: removed.id })) return;
     setToast({
       text: `Removed ${removed.title}`,
       undo: () => {
         // Other songs may have come or gone meanwhile.
         const now = getLibrary().state.crates.find((other) => other.id === id);
-        if (now) act(...putBack(now, removed, place));
-        setToast(null);
+        const problem = now && roomProblem(now, 1);
+        if (problem) setToast({ text: problem });
+        else if (act({ type: 'addToCrate', crateId: id, track: removed })) setToast(null);
       },
     });
     AccessibilityInfo.announceForAccessibility(`Removed ${removed.title}`);
   }
 
   function rename(name: string) {
-    act({ type: 'saveCrate', crateId: id, name });
     setRenaming(false);
+    act({ type: 'saveCrate', crateId: id, name });
   }
 
   function deleteIt(crate: Crate) {
+    if (!deleteCrate(crate)) return;
     setDeleted(crate);
-    deleteCrate(crate);
     router.dismissTo('/crates');
     AccessibilityInfo.announceForAccessibility(`Deleted ${crate.name}`);
   }
@@ -145,8 +147,13 @@ export default function CratePage() {
           <NameForm name={crate.name} button="Save name" onSave={rename} />
         </Sheet>
       )}
-      {open && track && (
-        <TrackSheet track={track} player={player} width={width} onClose={() => setOpen(false)} />
+      {chosen?.open && track && (
+        <TrackSheet
+          track={track}
+          player={player}
+          width={width}
+          onClose={() => setChosen({ ...chosen, open: false })}
+        />
       )}
     </Screen>
   );

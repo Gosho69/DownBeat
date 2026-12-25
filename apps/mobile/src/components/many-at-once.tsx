@@ -25,6 +25,8 @@ export function ManyAtOnce({ onToast }: { onToast: (toast: ToastContent | null) 
   const [sheet, setSheet] = useState<'crates' | 'name' | null>(null);
   const selected = inbox.filter(({ id }) => marked.has(id));
   const all = selected.length === inbox.length;
+  // A sync can take the songs away. Then there is nothing to move, also when they come back.
+  if (sheet && selected.length === 0) setSheet(null);
 
   const toggle = useCallback((id: number) => {
     setMarked((before) => {
@@ -42,14 +44,17 @@ export function ManyAtOnce({ onToast }: { onToast: (toast: ToastContent | null) 
     const problem = roomProblem(crate, songs.length);
     if (problem) return onToast({ text: problem });
     const crateId = crate.id;
-    act(...first, ...songs.map((track) => ({ type: 'addToCrate', crateId, track }) as const));
+    const adds = songs.map((track) => ({ type: 'addToCrate', crateId, track }) as const);
+    if (!act(...first, ...adds)) return;
     setMarked(new Set());
     const text = `${countTracks(songs.length)} moved to ${crate.name}`;
     onToast({
       text,
       undo: () => {
-        act(...songs.map(({ id }) => ({ type: 'removeFromCrate', crateId, trackId: id }) as const));
-        setMarked(new Set(songs.map(({ id }) => id)));
+        const ids = songs.map(({ id }) => id);
+        if (!act(...ids.map((trackId) => ({ type: 'removeFromCrate', crateId, trackId }) as const)))
+          return;
+        setMarked(new Set(ids));
         onToast(null);
       },
     });
@@ -96,14 +101,20 @@ export function ManyAtOnce({ onToast }: { onToast: (toast: ToastContent | null) 
           onClose={() => setSheet(null)}
         >
           {sheet === 'name' ? (
-            <NameForm button="Create and move" problem={newCrateProblem(crates)} onSave={create} />
+            <NameForm
+              button="Create and move"
+              problem={newCrateProblem(crates, selected.length)}
+              onSave={create}
+            />
           ) : (
             <>
               {crates.length > 0 && (
                 <CardList
                   data={crates}
                   keyExtractor={(crate) => crate.id}
-                  renderItem={({ item }) => <CrateRow crate={item} onPress={move} />}
+                  renderItem={({ item, index }) => (
+                    <CrateRow crate={item} place={index} onPress={move} />
+                  )}
                 />
               )}
               <View style={styles.new}>

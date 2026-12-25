@@ -1,5 +1,4 @@
 // What the screens need to know about crates before they change one.
-import type { Track } from '@downbeat/shared';
 import type { Action, Crate } from './actions';
 import { countTracks } from './format';
 import { act } from './sync';
@@ -18,8 +17,10 @@ export function nameProblem(name: string): string | undefined {
   if (length > MAX_NAME) return `Use at most ${MAX_NAME} characters. This has ${length}.`;
 }
 
-/** Why there can't be another crate, or nothing. */
-export function newCrateProblem(crates: Crate[]): string | undefined {
+/** Why there can't be a new crate with so many songs, or nothing. */
+export function newCrateProblem(crates: Crate[], songs = 0): string | undefined {
+  if (songs > MAX_TRACKS)
+    return `A crate holds at most ${MAX_TRACKS} tracks. You selected ${songs}.`;
   if (crates.length >= MAX_CRATES)
     return `You can have at most ${MAX_CRATES} crates. Delete one to make a new one.`;
 }
@@ -44,24 +45,14 @@ export function restoreCrate({ id: crateId, name, tracks }: Crate): Action[] {
   ];
 }
 
-/**
- * Put a song back to where it was in a crate. A song is always added at the end, so the ones that
- * belong after it are taken out and added again behind it.
- */
-export function putBack({ id: crateId, tracks }: Crate, track: Track, place: number): Action[] {
-  const after = tracks.slice(place).flatMap((next): Action[] => [
-    { type: 'removeFromCrate', crateId, trackId: next.id },
-    { type: 'addToCrate', crateId, track: next },
-  ]);
-  return [{ type: 'addToCrate', crateId, track }, ...after];
-}
-
 // A crate is deleted on its own page, but the list that opens after it offers the Undo.
 let justDeleted: Crate | null = null;
 
-export function deleteCrate(crate: Crate) {
+/** False if the phone couldn't save it. */
+export function deleteCrate(crate: Crate): boolean {
+  if (!act({ type: 'deleteCrate', crateId: crate.id })) return false;
   justDeleted = crate;
-  act({ type: 'deleteCrate', crateId: crate.id });
+  return true;
 }
 
 /** The crate that was deleted a moment ago. Only the first one who asks gets it. */
@@ -73,7 +64,5 @@ export function takeDeleted(): Crate | null {
 
 const COLORS = [colors.light, colors.main, colors.accentFill, colors.mainDeep];
 
-/** The colour follows from the id, so a crate keeps it whatever happens to the others. */
-export function crateColor(id: string): string {
-  return COLORS[parseInt(id.slice(0, 8), 16) % COLORS.length];
-}
+/** By the place in the list, so two neighbours never look the same. */
+export const crateColor = (place: number) => COLORS[place % COLORS.length];

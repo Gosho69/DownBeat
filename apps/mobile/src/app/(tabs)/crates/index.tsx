@@ -12,24 +12,32 @@ import { NameForm } from '@/components/name-form';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Screen } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
-import { ToastArea } from '@/components/toast';
+import { ToastArea, type ToastContent } from '@/components/toast';
 import type { Crate } from '@/lib/actions';
 import { newCrateProblem, restoreCrate, takeDeleted } from '@/lib/crates';
-import { act, useLibrary } from '@/lib/sync';
+import { act, getLibrary, useLibrary } from '@/lib/sync';
 import { colors } from '@/lib/theme';
 
 export default function Crates() {
   const router = useRouter();
   const { crates, deck } = useLibrary().state;
   const [naming, setNaming] = useState(false);
-  const [deleted, setDeleted] = useState<Crate | null>(null);
+  const [toast, setToast] = useState<ToastContent | null>(null);
+
+  const undo = useCallback((crate: Crate) => {
+    // By now there can be 100 others, made on another phone.
+    const problem = newCrateProblem(getLibrary().state.crates);
+    if (problem) setToast({ text: problem });
+    else if (act(...restoreCrate(crate))) setToast(null);
+  }, []);
 
   // A crate is deleted on its page and this one opens. Undo is there until the user goes on.
   useFocusEffect(
     useCallback(() => {
-      setDeleted(takeDeleted());
-      return () => setDeleted(null);
-    }, []),
+      const crate = takeDeleted();
+      if (crate) setToast({ text: `Deleted ${crate.name}`, undo: () => undo(crate) });
+      return () => setToast(null);
+    }, [undo]),
   );
 
   const open = useCallback(
@@ -38,15 +46,10 @@ export default function Crates() {
   );
 
   function create(name: string) {
-    act({ type: 'saveCrate', crateId: uuid.v4(), name });
     setNaming(false);
-    setDeleted(null); // there could be no room for it any more
+    if (!act({ type: 'saveCrate', crateId: uuid.v4(), name })) return;
+    setToast(null);
     AccessibilityInfo.announceForAccessibility(`${name} created`);
-  }
-
-  function undo() {
-    if (deleted) act(...restoreCrate(deleted));
-    setDeleted(null);
   }
 
   return (
@@ -70,7 +73,7 @@ export default function Crates() {
         <CardList
           data={crates}
           keyExtractor={(crate) => crate.id}
-          renderItem={({ item }) => <CrateRow crate={item} onPress={open} />}
+          renderItem={({ item, index }) => <CrateRow crate={item} place={index} onPress={open} />}
         />
       ) : deck === null ? (
         <FirstLoad />
@@ -81,7 +84,7 @@ export default function Crates() {
           button={{ title: 'New crate', onPress: () => setNaming(true) }}
         />
       )}
-      <ToastArea toast={deleted && { text: `Deleted ${deleted.name}`, undo }} />
+      <ToastArea toast={toast} />
       {naming && (
         <Sheet title="New crate" onClose={() => setNaming(false)}>
           <NameForm button="Create crate" problem={newCrateProblem(crates)} onSave={create} />
