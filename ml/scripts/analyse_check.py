@@ -12,7 +12,7 @@ Step 1 (after analyse_tracks.py):
 
 Step 2 (after filling the sheet):
     uv run python ../ml/scripts/analyse_check.py
-  Prints our values next to Mixxx's and whether the week 3 targets are met.
+  Prints our values next to Mixxx's and whether the targets are met.
 """
 
 import argparse

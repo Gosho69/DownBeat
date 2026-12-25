@@ -1,6 +1,6 @@
 """B0, the rule-based score: eight hand-weighted terms, each with a reason in plain words.
 
-This is the baseline that the trained model has to beat, and the fallback without it.
+It chooses the five mixes in the app, and it is the baseline that the trained model has to beat.
 Every term gives 0 (bad) to 1 (good). The score is their weighted average. The weights and
 the numbers in the tables are starting values, tuned by listening.
 """

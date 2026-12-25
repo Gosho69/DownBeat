@@ -1,7 +1,6 @@
 """Musical key with Essentia's KeyExtractor, written in Camelot notation for DJs.
 
-The "edma" profile was made for electronic dance music (Faraldo et al., 2016). Week 5
-compares it with other profiles on the GiantSteps key dataset.
+The "edma" profile was made for electronic dance music (Faraldo et al., 2016).
 """
 
 import re
