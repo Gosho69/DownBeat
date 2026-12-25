@@ -195,3 +195,26 @@ def test_check_sheet_hides_the_answer_and_the_report_finds_it(track, tmp_path, m
     clips_check.report()
     out = capsys.readouterr().out
     assert "ok   downbeat  10/10" in out and "FAIL phrase    0/10" in out
+
+
+def test_stopping_dj_bars_keeps_what_was_measured(tmp_path, monkeypatch):
+    pytest.importorskip("librosa")
+    import dj_bars
+
+    places = tmp_path / "dj_bars.json"
+    places.write_text("{}")
+    row = {"mix": "001", "position_a": "1", "a": {"file": "a"}, "b": {"file": "b"}}
+    monkeypatch.setattr(dj_bars, "PLACES", places)
+    monkeypatch.setattr(dj_bars, "read_csv", lambda path: [{"number": "1", "file": "mix.mp3"}])
+    monkeypatch.setattr(dj_bars, "mixotic_rows", lambda: [row])
+    monkeypatch.setattr(dj_bars, "mixotic_analysis", lambda file: tmp_path)
+    monkeypatch.setattr(dj_bars, "measure", lambda row, file: {})
+
+    def stopped(path, text):
+        path.open("w").write(text[:3])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(type(places), "write_text", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        dj_bars.main()
+    assert places.read_text() == "{}"

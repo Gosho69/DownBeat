@@ -1,12 +1,13 @@
 import json
 import shutil
+from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
 from fastapi.responses import FileResponse
 
-from downbeat.analysis import save
+from downbeat.analysis import AudioError, save
 from downbeat.api import tracks
 from downbeat.api.main import app
 from downbeat.api.mixes import read_analysis
@@ -14,6 +15,7 @@ from downbeat.core.files import analysis_path
 from downbeat.db.models import Mix, Track, User
 from downbeat.db.session import get_db
 from downbeat.worker import jobs
+from downbeat.worker import queue as queue_module
 from downbeat.worker.queue import enqueue_mix
 
 pytestmark = pytest.mark.integration
@@ -77,7 +79,9 @@ def test_two_tracks_give_five_mixes(api, add_track, run_jobs, data_dir):
         file = data_dir / f"mixes/app/{mix_id}/{number}-{technique}.mp3"
         assert sound.content == file.read_bytes()
     assert client.get(f"/mixes/{mix_id}/audio/6").status_code == 422
-    assert [m["id"] for m in client.get("/mixes").json()] == [mix_id]
+    [in_list] = client.get("/mixes").json()
+    assert (in_list["id"], in_list["status"]) == (mix_id, "ready")
+    assert "plans" not in in_list
 
 
 def test_songs_that_do_not_fit_are_mixed_with_a_warning(api, add_track, run_jobs):
@@ -140,6 +144,12 @@ def test_a_missing_audio_file_is_named_by_its_title(api, add_track, run_jobs, da
     mix_id = ask(client, a, b).json()["id"]
     run_jobs()
     assert client.get(f"/mixes/{mix_id}").json()["error"] == "file not found: 1234"
+
+
+def test_a_damaged_audio_file_is_named_by_its_title():
+    titles = {Path("audio/234.mp3"): "One", Path("audio/1234.mp3"): "Two"}
+    error = AudioError("not an audio file: 1234.mp3")
+    assert jobs.with_titles(error, titles) == "not an audio file: Two"
 
 
 def test_a_track_that_was_analysed_again_is_read_again(data_dir, track):
@@ -226,6 +236,27 @@ def test_a_restarted_worker_fails_the_interrupted_mix(api, add_track, sessions):
         assert (mix.status, mix.error) == ("failed", "The mix was interrupted.")
 
 
+def test_a_user_has_at_most_five_unfinished_mixes(api, add_track, run_jobs):
+    ana, bob = api("ana"), api("bob")
+    a, b = add_track("One"), add_track("Two")
+    assert [ask(ana, a, b).status_code for _ in range(6)] == [202] * 5 + [429]
+    assert ask(bob, a, b).status_code == 202
+    run_jobs()
+    assert ask(ana, a, b).status_code == 202
+
+
+def test_a_restarted_worker_queues_lost_jobs_again(api, add_track, run_jobs):
+    client = api("ana")
+    a, b = add_track("One"), add_track("Two")
+    lost, kept = ask(client, a, b).json()["id"], ask(client, b, a).json()["id"]
+    lost_track = add_track("New", status="queued")
+    queue_module.queue.jobs[0].delete()  # as if Redis forgot it
+    jobs.queue_waiting()
+    queued = [(job.func_name.split(".")[-1], job.args[0]) for job in queue_module.queue.jobs]
+    for job in [("mix_tracks", lost), ("mix_tracks", kept), ("analyse_track", lost_track)]:
+        assert queued.count(job) == 1
+
+
 def test_a_mix_job_that_runs_twice_does_the_work_once(api, add_track, run_jobs, monkeypatch):
     calls = []
     real = jobs.write_variants
@@ -246,6 +277,7 @@ def test_matches_are_songs_that_fit(api, add_track, sessions, data_dir):
     minor = add_track("Relative major", camelot="8B")
     add_track("Wrong key", camelot="2A")
     add_track("Wrong tempo", bpm=125.0)
+    add_track("Too short", bars=23)
     waiting = add_track("Not ready", status="queued")
     mine = add_track("Mine", owner="ana", camelot="9A")
 

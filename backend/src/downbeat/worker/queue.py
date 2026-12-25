@@ -19,3 +19,7 @@ def enqueue_analysis(track_id: int) -> None:
 
 def enqueue_mix(mix_id: int) -> None:
     queue.enqueue("downbeat.worker.jobs.mix_tracks", mix_id, job_timeout=MIX_TIMEOUT)
+
+
+def clear_queue() -> None:
+    queue.empty()
