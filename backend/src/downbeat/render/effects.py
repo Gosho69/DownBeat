@@ -4,6 +4,8 @@ Audio has shape (n, 2). Positions of knobs and faders have one value per sample,
 move is smooth.
 """
 
+from collections.abc import Iterable, Iterator
+
 import numpy as np
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.signal import butter, istft, sosfiltfilt, stft
@@ -89,3 +91,23 @@ def limit(audio: np.ndarray, sr: int) -> np.ndarray:
     window = int(LIMITER_S * sr) | 1  # odd, so it is centred
     smooth = uniform_filter1d(minimum_filter1d(needed, window), window)
     return audio * np.minimum(smooth, 1.0)[:, None]
+
+
+def limit_pieces(pieces: Iterable[np.ndarray], sr: int) -> Iterator[np.ndarray]:
+    """The same as limit(), for audio that comes in pieces and is too long for memory.
+
+    The gain of a sample depends on half a window on both sides, twice (lowest, then average).
+    So we limit a block with one window of audio around it, and leave that part out.
+    """
+    around = int(LIMITER_S * sr) | 1
+    block = np.zeros((0, 2))
+    done = 0  # samples at the start of the block that were already given out
+    for piece in pieces:
+        block = np.concatenate([block, piece])
+        ready = len(block) - around
+        if ready - done < sr:  # wait until there is at least a second to do
+            continue
+        yield limit(block, sr)[done:ready]
+        first = max(ready - around, 0)
+        block, done = block[first:], ready - first
+    yield limit(block, sr)[done:]

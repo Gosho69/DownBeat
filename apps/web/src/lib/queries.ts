@@ -5,8 +5,19 @@ import {
   type Query,
   type QueryClient,
 } from '@tanstack/react-query';
-import type { Analysis, Match, Mix, MixSummary, Track, User } from '@downbeat/shared';
-import { api, ApiError, getJson, postJson } from './api.ts';
+import type {
+  Analysis,
+  DjSet,
+  DjSetSummary,
+  Match,
+  Mix,
+  MixSummary,
+  Track,
+  User,
+} from '@downbeat/shared';
+import { api, ApiError, getJson, postJson, sendJson } from './api.ts';
+import { setKey } from './set-edits.ts';
+import { isLocked, isSetUnfinished, nextName } from './sets.ts';
 import { measureBands } from './waveform.ts';
 
 const PAGE = 50;
@@ -134,3 +145,78 @@ export const mixSoundQuery = (id: number, number: number) =>
     queryFn: async ({ signal }) => (await api(`/mixes/${id}/audio/${number}`, { signal })).blob(),
     staleTime: Infinity, // the sound of a finished mix doesn't change
   });
+
+/** The user's sets, the newest first. */
+export const setsQuery = queryOptions({
+  queryKey: ['sets'],
+  queryFn: () => getJson<DjSetSummary[]>('/sets'),
+  staleTime: 0, // every change on the page of a set changes this list too
+  refetchInterval: (query: Query<DjSetSummary[]>) =>
+    query.state.data?.some(isLocked) ? POLL_MS : false,
+});
+
+/** One set. Asked again every 2 seconds for as long as the worker makes something for it. */
+export const setQuery = (id: number) =>
+  queryOptions({
+    queryKey: setKey(id),
+    queryFn: () => getJson<DjSet>(`/sets/${id}`),
+    staleTime: 0, // it may have changed in another tab
+    refetchInterval: (query: Query<DjSet>) =>
+      query.state.data && isSetUnfinished(query.state.data) ? POLL_MS : false,
+  });
+
+/** The full mix. `version` changes with every other full mix, see fullMixVersion. */
+export const fullMixQuery = (id: number, version: string) =>
+  queryOptions({
+    queryKey: ['full-mix', id, version],
+    queryFn: async ({ client, signal }) => {
+      try {
+        return await (await api(`/sets/${id}/audio`, { signal })).blob();
+      } catch (error) {
+        // The set was changed in another tab, so this page shows an old one.
+        if (error instanceof ApiError && error.status === 409) {
+          client.invalidateQueries({ queryKey: setKey(id) });
+        }
+        throw error;
+      }
+    },
+    staleTime: Infinity,
+    gcTime: 0, // up to 200 MB, so it is dropped when the page closes
+  });
+
+export async function createSet(): Promise<DjSet> {
+  // Asked again, because the list on the page can miss a set that was just made.
+  const sets = await getJson<DjSetSummary[]>('/sets');
+  return (await postJson('/sets', { name: nextName(sets) })).json();
+}
+
+export async function deleteSet(id: number): Promise<void> {
+  try {
+    await api(`/sets/${id}`, { method: 'DELETE' });
+  } catch (error) {
+    // Deleted in another tab already is fine too.
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
+}
+
+export async function renameSet(id: number, name: string): Promise<DjSet> {
+  return (await sendJson('PATCH', `/sets/${id}`, { name })).json();
+}
+
+export async function saveSongs(id: number, songs: Track[]): Promise<DjSet> {
+  const track_ids = songs.map((song) => song.id);
+  return (await sendJson('PUT', `/sets/${id}/tracks`, { track_ids })).json();
+}
+
+/** `index` counts from 0, the API counts the transitions from 1. */
+export async function saveChoice(id: number, index: number, number: number | null): Promise<DjSet> {
+  return (await sendJson('PUT', `/sets/${id}/choices/${index + 1}`, { number })).json();
+}
+
+export async function makeTransitions(id: number): Promise<DjSet> {
+  return (await api(`/sets/${id}/mixes`, { method: 'POST' })).json();
+}
+
+export async function exportSet(id: number): Promise<DjSet> {
+  return (await api(`/sets/${id}/render`, { method: 'POST' })).json();
+}

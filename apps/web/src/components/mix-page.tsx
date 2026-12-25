@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 import type { Mix } from '@downbeat/shared';
-import { ApiError } from '@/lib/api';
+import { isMissing } from '@/lib/api';
 import { plansFit } from '@/lib/blend';
 import { asSentence, studioUrl } from '@/lib/format';
 import { analysisQuery, createMix, mixQuery } from '@/lib/queries';
@@ -70,11 +70,6 @@ export function MixPage({ id }: { id: number }) {
       </div>
     </>
   );
-}
-
-/** 422: the address has something else than a number, like /studio/abc. */
-function isMissing(error: Error | null): boolean {
-  return error instanceof ApiError && [404, 422].includes(error.status);
 }
 
 function Heading({ mix }: { mix: Mix }) {

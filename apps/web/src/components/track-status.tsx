@@ -1,6 +1,6 @@
 import { AlertIcon, ClockIcon, SpinnerIcon } from './icons';
 
-/** The state of a song or a mix, in a word. Nothing when it is ready. Announced to screen readers when it changes. */
+/** The state of a song, a mix or a set, in a word. Nothing when it is ready. Announced to screen readers when it changes. */
 export function TrackStatus({ status }: { status: string }) {
   return (
     <span role="status" className="flex items-center gap-2 font-semibold whitespace-nowrap">
@@ -10,10 +10,10 @@ export function TrackStatus({ status }: { status: string }) {
           Waiting
         </>
       )}
-      {(status === 'analysing' || status === 'mixing') && (
+      {(status === 'analysing' || status === 'mixing' || status === 'rendering') && (
         <>
           <SpinnerIcon className="size-5 text-main" />
-          {status === 'mixing' ? 'Mixing' : 'Analysing'}
+          {status === 'analysing' ? 'Analysing' : 'Mixing'}
         </>
       )}
       {status === 'failed' && (

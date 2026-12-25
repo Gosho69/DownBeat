@@ -6,6 +6,7 @@ analysis, rendering and training.
 """
 
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -86,3 +87,26 @@ def write_mp3(samples: np.ndarray, sr: int, path: Path, bitrate: str = "192k") -
         input=samples.astype(np.float32).tobytes(), check=True, start_new_session=True,
     )  # fmt: skip
     tmp.replace(path)
+
+
+def stream_mp3(pieces: Iterable[np.ndarray], sr: int, path: Path, bitrate: str = "192k") -> int:
+    """Like write_mp3, for stereo that is made piece by piece. Returns the number of samples."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.mp3")
+    length = 0
+    try:
+        # If a piece can't be made, `with` closes the pipe and waits until ffmpeg has stopped.
+        with subprocess.Popen(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr),
+             "-ac", "2", "-i", "pipe:0", "-b:a", bitrate, str(tmp)],
+            stdin=subprocess.PIPE, start_new_session=True,
+        ) as ffmpeg:  # fmt: skip
+            for piece in pieces:
+                ffmpeg.stdin.write(piece.astype(np.float32).tobytes())
+                length += len(piece)
+        if ffmpeg.returncode != 0:
+            raise RuntimeError(f"ffmpeg could not write {path.name}")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)  # only still there if something failed
+    return length

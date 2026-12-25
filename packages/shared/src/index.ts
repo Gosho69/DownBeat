@@ -14,6 +14,10 @@ export type Mix = Schemas['MixOut'];
 export type MixSummary = Schemas['MixSummaryOut'];
 export type MixPlan = Schemas['PlanOut'];
 export type Ramp = Schemas['RampOut'];
+export type DjSet = Schemas['SetOut']; // Set is taken by JavaScript
+export type DjSetSummary = Schemas['SetSummaryOut'];
+export type Transition = Schemas['TransitionOut'];
+export type TransitionOption = Schemas['OptionOut'];
 export type Genre = NonNullable<
   NonNullable<operations['upload_track_tracks_post']['parameters']['query']>['genre']
 >;

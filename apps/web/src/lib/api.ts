@@ -12,6 +12,11 @@ export class ApiError extends Error {
   }
 }
 
+/** 422: the address has something else than a number, like /studio/abc. */
+export function isMissing(error: Error | null): boolean {
+  return error instanceof ApiError && [404, 422].includes(error.status);
+}
+
 /** FastAPI explains an error in `detail`: a sentence, or a list of the wrong fields. */
 export function toApiError(status: number, body: string): ApiError {
   let detail: unknown;
@@ -77,8 +82,12 @@ export async function getJson<T>(path: string): Promise<T> {
 }
 
 export function postJson(path: string, body: unknown): Promise<Response> {
+  return sendJson('POST', path, body);
+}
+
+export function sendJson(method: string, path: string, body: unknown): Promise<Response> {
   return api(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });

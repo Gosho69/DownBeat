@@ -1,5 +1,6 @@
 import type { MixPlan } from '@downbeat/shared';
 import { fitWord } from '@/lib/blend';
+import { lengthText } from '@/lib/sets';
 import { Button } from './button';
 import { PauseIcon, PlayIcon, SpinnerIcon } from './icons';
 import { Numbers } from './numbers';
@@ -37,16 +38,11 @@ export function TransitionList({
       <h2 className="flex h-14 items-center gap-2.5 border-b border-rule px-5 text-title font-semibold">
         Suggested transitions
         {/* The rules (b0) are not AI, a trained model is. */}
-        {plans.some((plan) => plan.scored_by !== 'b0') && (
-          <span className="rounded-sm bg-accent-fill px-2 py-0.5 text-label font-semibold text-on-strong">
-            AI
-          </span>
-        )}
+        {plans.some((plan) => plan.scored_by !== 'b0') && <AiTag />}
       </h2>
       <ol className="space-y-1 p-2">
         {plans.map((plan, i) => {
           const isSelected = i === selected;
-          const fit = fitWord(plan.score, hasProblems);
           return (
             <li
               key={i}
@@ -80,14 +76,10 @@ export function TransitionList({
                 </span>
                 <span className="col-start-2 flex items-center gap-3 sm:col-start-3">
                   <span className="text-muted sm:w-20">
-                    <Numbers text={plan.length_bars ? `${plan.length_bars} bars` : 'Switch'} />
+                    <Numbers text={lengthText(plan.length_bars)} />
                   </span>
                   <span className="sm:w-18">
-                    <span
-                      className={`inline-block rounded-sm border px-2.5 py-0.5 text-label font-semibold ${FIT_STYLES[fit]}`}
-                    >
-                      {fit}
-                    </span>
+                    <FitBadge fit={fitWord(plan.score, hasProblems)} />
                   </span>
                 </span>
               </button>
@@ -106,6 +98,24 @@ export function TransitionList({
   );
 }
 
+export function FitBadge({ fit }: { fit: keyof typeof FIT_STYLES }) {
+  return (
+    <span
+      className={`inline-block rounded-sm border px-2.5 py-0.5 text-label font-semibold ${FIT_STYLES[fit]}`}
+    >
+      {fit}
+    </span>
+  );
+}
+
+export function AiTag() {
+  return (
+    <span className="rounded-sm bg-accent-fill px-2 py-0.5 text-label font-semibold text-on-strong">
+      AI
+    </span>
+  );
+}
+
 type PlanButtonProps = {
   label: string;
   playing: boolean;
@@ -114,7 +124,7 @@ type PlanButtonProps = {
   onClick: () => void;
 };
 
-function PlanButton({ label, playing, loading, disabled, onClick }: PlanButtonProps) {
+export function PlanButton({ label, playing, loading, disabled, onClick }: PlanButtonProps) {
   const word = loading ? 'Loading' : playing ? 'Pause' : 'Play';
   const PlanIcon = loading ? SpinnerIcon : playing ? PauseIcon : PlayIcon;
   return (

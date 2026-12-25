@@ -38,6 +38,13 @@ export const StudioIcon = (props: Props) => (
   </Icon>
 );
 
+export const SetsIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M16 5H3M11 12H3M11 19H3M21 16V5" />
+    <circle cx="18" cy="16" r="3" />
+  </Icon>
+);
+
 export const SearchIcon = (props: Props) => (
   <Icon {...props}>
     <circle cx="11" cy="11" r="8" />
@@ -60,6 +67,24 @@ export const LogOutIcon = (props: Props) => (
 export const ArrowLeftIcon = (props: Props) => (
   <Icon {...props}>
     <path d="m12 19-7-7 7-7M19 12H5" />
+  </Icon>
+);
+
+export const ArrowUpIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="m5 12 7-7 7 7M12 19V5" />
+  </Icon>
+);
+
+export const ArrowDownIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="m19 12-7 7-7-7M12 5v14" />
+  </Icon>
+);
+
+export const CloseIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M18 6 6 18M6 6l12 12" />
   </Icon>
 );
 

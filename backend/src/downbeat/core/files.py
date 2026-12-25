@@ -1,4 +1,4 @@
-"""Where the files of a track are stored under data/."""
+"""Where the files of tracks, mixes and sets are stored under data/."""
 
 from pathlib import Path
 
@@ -21,3 +21,7 @@ def mix_folder(mix_id: int) -> Path:
 
 def preview_path(track_id: int) -> Path:
     return settings.data_dir / "previews" / "tracks" / f"{track_id}.mp3"
+
+
+def set_path(set_id: int) -> Path:
+    return settings.data_dir / "sets" / f"{set_id}.mp3"

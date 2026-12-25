@@ -8,8 +8,11 @@ import { isUnfinished, trackQuery } from '@/lib/queries';
 import { RowWaveform } from './row-waveform';
 import { TrackStatus } from './track-status';
 
-/** In the studio a click puts the song on a deck instead of opening its page. */
-export type Choice = { a: number | null; b: number | null; onChoose: (track: Track) => void };
+/** In the studio and in a set, a click chooses the song instead of opening its page. */
+export type Choice = {
+  label: (track: Track) => string | null; // for a song that is chosen already, like "On deck A"
+  onChoose: (track: Track) => void;
+};
 
 const COLUMNS =
   'grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem] items-center gap-x-4 px-4 sm:px-5 ' +
@@ -41,22 +44,23 @@ export function TrackRow({ track: listed, choice }: { track: Track; choice?: Cho
     initialData: listed,
   });
   const track = isUnfinished(listed) ? data : listed;
-  const deck = choice && (choice.a === track.id ? 'A' : choice.b === track.id ? 'B' : null);
+  const chosen = choice?.label(track);
 
   return (
     <li
-      className={`${COLUMNS} relative min-h-17 border-b border-rule py-2 last:border-0 ${deck ? 'bg-tint' : 'hover:bg-raised has-disabled:hover:bg-transparent'} has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-light`}
+      className={`${COLUMNS} relative min-h-17 border-b border-rule py-2 last:border-0 ${chosen ? 'bg-tint' : 'hover:bg-raised has-disabled:hover:bg-transparent'} has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-light`}
     >
       <div className="min-w-0">
         {/* The link or button covers the whole row. */}
         {choice ? (
           <button
             type="button"
-            disabled={track.status !== 'ready' || deck !== null}
+            disabled={track.status !== 'ready'}
+            aria-disabled={Boolean(chosen)} // `disabled` would lose the focus of a keyboard
             onClick={(event) => {
               // The second click of a double-click would choose a song from the next deck's list,
               // which is there by then. Two clicks on different rows are not a double-click.
-              if (event.detail < 2) choice.onChoose(track);
+              if (event.detail < 2 && !chosen) choice.onChoose(track);
             }}
             className={`${TITLE} w-full text-left`}
           >
@@ -72,9 +76,9 @@ export function TrackRow({ track: listed, choice }: { track: Track; choice?: Cho
             {track.error && asSentence(track.error)}
           </p>
         ) : (
-          (deck || track.artist) && (
+          (chosen || track.artist) && (
             <p className="truncate text-muted">
-              {deck && <span className="font-semibold text-main-strong">On deck {deck} </span>}
+              {chosen && <span className="font-semibold text-main-strong">{chosen} </span>}
               {track.artist}
             </p>
           )

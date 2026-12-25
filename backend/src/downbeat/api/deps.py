@@ -87,12 +87,12 @@ def existing(path: FilePath) -> FilePath:
     return path
 
 
-def sound(path: FilePath) -> FileResponse:
+def sound(path: FilePath, filename: str | None = None) -> FileResponse:
     """A sound file. It answers Range requests, so a player can jump around.
 
     The browser must not keep a copy, or the next person who logs in there could still open it.
     """
-    return FileResponse(existing(path), headers={"Cache-Control": "no-store"})
+    return FileResponse(existing(path), filename=filename, headers={"Cache-Control": "no-store"})
 
 
 VisibleTrack = Annotated[Track, Depends(visible_track)]
