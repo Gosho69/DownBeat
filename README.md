@@ -58,6 +58,7 @@ The library that every user sees is made of Creative Commons tracks from Jamendo
 make data-jamendo   # download the tracks (needs JAMENDO_CLIENT_ID)
 make analyse-all    # takes many hours, can be stopped and started again
 make load-library
+make embed-library  # so Discover can recommend songs, run it again after every load-library
 ```
 
 ## Run
@@ -87,6 +88,18 @@ Kept songs, crates and every change are saved on the phone first and sent when t
 so the app also works without a connection. A line at the top says how many changes are waiting.
 The app downloads some previews ahead: the next 10 songs in Discover, the first 30 in Organise and
 up to 30 of the open crate, around the rows that you see. It deletes all others.
+
+## Recommendations in Discover
+
+`make embed-library` lets MuQ listen to the preview of every library song and stores 1024 numbers
+per song in Postgres (pgvector). Songs that sound alike have similar numbers.
+
+The user's taste is the average of the liked songs minus half the average of the skipped ones.
+Discover shows the new songs closest to it first. Every fifth song is random, so the user also hears
+other styles. Without likes, or before `make embed-library`, all songs are random.
+
+The app loads 50 songs at a time, so a new user swipes 50 random songs first. Likes and skips change
+the next 50.
 
 ## Install the app on a phone
 

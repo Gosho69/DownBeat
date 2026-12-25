@@ -12,25 +12,41 @@ from sqlalchemy.dialects.postgresql import insert
 
 from downbeat.api.deps import CurrentUser, Db, Id, UsableTrack
 from downbeat.api.schemas import SwipeIn, TrackOut
-from downbeat.db.models import Crate, CrateTrack, Swipe, Track, User
+from downbeat.db.models import Crate, CrateTrack, Swipe, Track, TrackEmbedding, User
+from downbeat.recs.taste import taste_of
 
 router = APIRouter(tags=["discover"])
+
+RANDOM_EVERY = 5
 
 
 @router.get("/discover")
 def discover(
     db: Db, user: CurrentUser, limit: Annotated[int, Query(ge=1, le=100)] = 50
 ) -> list[TrackOut]:
-    """Library tracks this user has not decided on and has in no crate, in random order."""
+    """Library tracks this user has not decided on and has in no crate.
+
+    The songs closest to the user's taste come first, but every fifth one is random, so the user
+    also hears other styles. All are random as long as the user likes nothing.
+    """
     decided = select(Swipe.track_id).where(Swipe.user_id == user.id)
-    query = select(Track).where(
+    new = select(Track).where(
         Track.owner_id.is_(None),
         Track.status == "ready",
         Track.id.not_in(decided),
         Track.id.not_in(in_crates(user)),
     )
-    # Sorting everything by a random number is fine for a library of a few hundred tracks.
-    return db.scalars(query.order_by(func.random()).limit(limit)).all()
+    # Comparing and shuffling the whole library is fine for a few hundred tracks.
+    tracks = []
+    taste = taste_of(db, user)
+    if taste is not None:
+        distance = TrackEmbedding.embedding.cosine_distance(taste)
+        closest = new.join(TrackEmbedding, TrackEmbedding.track_id == Track.id).order_by(distance)
+        tracks = list(db.scalars(closest.limit(limit - limit // RANDOM_EVERY)))
+    others = new.where(Track.id.not_in([track.id for track in tracks])).order_by(func.random())
+    for i, track in enumerate(db.scalars(others.limit(limit - len(tracks)))):
+        tracks.insert(i * RANDOM_EVERY + RANDOM_EVERY - 1, track)
+    return tracks
 
 
 @router.put("/swipes/{track_id}", status_code=204)
