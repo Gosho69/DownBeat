@@ -16,7 +16,7 @@ import type {
   User,
 } from '@downbeat/shared';
 import { api, ApiError, getJson, postJson, sendJson } from './api.ts';
-import { setKey } from './set-edits.ts';
+import { setKey, setsKey } from './set-edits.ts';
 import { isLocked, isSetUnfinished, nextName } from './sets.ts';
 import { measureBands } from './waveform.ts';
 
@@ -148,7 +148,7 @@ export const mixSoundQuery = (id: number, number: number) =>
 
 /** The user's sets, the newest first. */
 export const setsQuery = queryOptions({
-  queryKey: ['sets'],
+  queryKey: setsKey,
   queryFn: () => getJson<DjSetSummary[]>('/sets'),
   staleTime: 0, // every change on the page of a set changes this list too
   refetchInterval: (query: Query<DjSetSummary[]>) =>

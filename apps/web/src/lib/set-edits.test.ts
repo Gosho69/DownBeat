@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { onlineManager, QueryClient } from '@tanstack/react-query';
 import type { DjSet } from '@downbeat/shared';
-import { createSetEdits, setKey } from './set-edits.ts';
+import { createSetEdits, setKey, setsKey } from './set-edits.ts';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -102,6 +102,20 @@ test('after an error the page shows what the server has, and later edits work', 
   requests[2].answer('abe');
   await tick();
   assert.equal(shown(), 'abe');
+});
+
+test('the list of sets is loaded again after the last answer', async () => {
+  client.setQueryData(setsKey, []);
+  const isOld = () => client.getQueryState(setsKey)?.isInvalidated;
+  add('b');
+  add('c');
+  await tick();
+  requests[0].answer('ab');
+  await tick();
+  assert.equal(isOld(), false);
+  requests[1].answer('abc');
+  await tick();
+  assert.equal(isOld(), true);
 });
 
 test('an edit without a network fails at once, and does not look saved', async () => {
