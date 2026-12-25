@@ -1,5 +1,6 @@
 // Numbers and codes from the API as people read them. The web app has the same in lib/format.ts.
 import type { Track } from '@downbeat/shared';
+import type { Media } from './media';
 
 /** 83.4 becomes 1:23. */
 export function formatTime(seconds: number): string {
@@ -17,6 +18,16 @@ export function sectionName(label: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** Why a song can't be heard, or nothing. */
+export function previewNote({ preview, missing }: Media, broken: boolean, offline: boolean) {
+  if (missing) return 'There is no preview of this song';
+  if (broken) return 'This preview can’t be played';
+  if (preview) return '';
+  return offline ? 'The preview is not on your phone yet' : 'Loading the preview';
+}
+
+export const countTracks = (count: number) => `${count} ${count === 1 ? 'track' : 'tracks'}`;
+
 /** What a screen reader says for a song. */
 export function describe({ title, artist, bpm, key_camelot: key }: Track): string {
   const parts = [title, artist, bpm && `${Math.round(bpm)} BPM`, key && `key ${key}`];
@@ -31,7 +42,7 @@ const SPACE = 0.3;
  * The largest font size at which a title fits into `width` and `height`. React Native can shrink a
  * text by itself, but it breaks a long word in two before it does.
  */
-export function titleSize(title: string, width: number, height: number): number {
+export function titleSize(title: string, width: number, height: number, largest = 52): number {
   const words = title.split(/\s+/);
   const fits = (size: number) => {
     let lines = 1;
@@ -47,7 +58,7 @@ export function titleSize(title: string, width: number, height: number): number 
     }
     return lines * lineHeight(size) <= height;
   };
-  return SIZES.find(fits) ?? SIZES[SIZES.length - 1];
+  return SIZES.find((size) => size <= largest && fits(size)) ?? SIZES[SIZES.length - 1];
 }
 
 export const lineHeight = (size: number) => Math.round(size * 0.92);

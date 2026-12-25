@@ -1,5 +1,5 @@
-// The previews and the analyses of the next songs. They are downloaded ahead into the cache folder,
-// so swiping needs no waiting and also works without network.
+// The previews and the analyses of the songs that the screens show now or next. They are downloaded
+// ahead into the cache folder, so nobody has to wait and it also works without network.
 import type { Analysis } from '@downbeat/shared';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
@@ -19,18 +19,27 @@ const folder = new Directory(Paths.cache, 'songs');
 const listeners = new Set<() => void>();
 
 let media = new Map<number, Media>(); // of the wanted songs
-let wanted: number[] = [];
+const lists = new Map<string, number[]>(); // what each screen needs
+let wanted: number[] = []; // all of it, in the order of the downloads
 let failed = new Set<number>();
 let working = false;
 
-/** Download what these songs need, in this order, and delete the files of all other songs. */
-export async function keepReady(trackIds: number[]) {
-  wanted = trackIds;
+/**
+ * Download what the songs of a screen need, in this order. The screen that is open comes first. The
+ * files of songs that no screen needs any more are deleted, so the phone doesn't fill up.
+ */
+export async function keepReady(screen: string, trackIds: number[], open: boolean) {
+  lists.set(screen, trackIds);
+  const others = [...lists].filter(([name]) => name !== screen).flatMap(([, ids]) => ids);
+  wanted = [...new Set(open ? [...trackIds, ...others] : [...others, ...trackIds])];
   failed = new Set(); // whatever went wrong before gets another chance
-  deleteOthers();
   if (working) return; // the loop below goes on with the new list
   working = true;
   try {
+    // When the app starts, the screens call this one after the other. Wait for all of them, or the
+    // first one would delete what the next one needs.
+    await null;
+    folder.create({ intermediates: true, idempotent: true });
     for (let next = nextSong(); next !== undefined; next = nextSong()) {
       try {
         await load(next);
@@ -38,9 +47,18 @@ export async function keepReady(trackIds: number[]) {
         failed.add(next);
       }
     }
+    deleteOthers();
   } finally {
     working = false;
   }
+}
+
+/** After logging out nothing is needed. */
+export function deleteMedia() {
+  lists.clear();
+  wanted = [];
+  folder.create({ intermediates: true, idempotent: true });
+  deleteOthers();
 }
 
 function nextSong(): number | undefined {
@@ -51,7 +69,6 @@ function nextSong(): number | undefined {
 }
 
 function deleteOthers() {
-  folder.create({ intermediates: true, idempotent: true });
   for (const file of folder.list()) {
     if (!wanted.includes(parseInt(file.name))) file.delete(); // names are like 12.mp3
   }

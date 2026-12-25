@@ -1,25 +1,39 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { colors, radius, shadow, space } from '@/lib/theme';
 import { Text } from './text';
 
-/** What just happened, with a way back. */
-export function Toast({ text, onUndo }: { text: string; onUndo: () => void }) {
+export type ToastContent = { text: string; undo?: () => void };
+
+/**
+ * What just happened, with a way back. The space for it is always there, so nothing above it moves
+ * when a toast comes.
+ */
+export function ToastArea({ toast }: { toast: ToastContent | null }) {
+  const small = useWindowDimensions().height < 700;
   return (
-    <View style={styles.toast}>
-      <Text numberOfLines={1} style={styles.text}>
-        {text}
-      </Text>
-      <Pressable role="button" onPress={onUndo} style={styles.undo}>
-        <Text kind="action" color="accent">
-          Undo
-        </Text>
-      </Pressable>
+    <View style={[styles.area, small && { height: 64 }]}>
+      {toast && (
+        <View style={styles.toast}>
+          <Text numberOfLines={toast.undo ? 1 : 2} style={styles.text}>
+            {toast.text}
+          </Text>
+          {toast.undo && (
+            <Pressable role="button" onPress={toast.undo} style={styles.undo}>
+              <Text kind="action" color="accent">
+                Undo
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  area: { height: 80, justifyContent: 'center', marginTop: 'auto', paddingHorizontal: 20 },
   toast: {
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: space[4],
@@ -29,6 +43,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     boxShadow: shadow.raised,
   },
-  text: { flex: 1, color: colors.white },
+  text: { flex: 1, paddingVertical: 3, color: colors.white },
   undo: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space[4] },
 });

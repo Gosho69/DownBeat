@@ -18,13 +18,16 @@ export type Player = {
   jump: (seconds: number) => void;
 };
 
-/** Plays a preview by itself for as long as `active` is true, except after the user pressed pause. */
-export function usePlayer(uri: string | null, active: boolean): Player {
+/**
+ * Plays a preview, but only while `active` is true. `autoplay` says if it starts by itself. What the
+ * user pressed counts more, until the next song.
+ */
+export function usePlayer(uri: string | null, active: boolean, autoplay = true): Player {
   const player = useAudioPlayer(uri, { updateInterval: UPDATE_MS });
   const position = useSharedValue(0);
   const [playing, setPlaying] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [pausedUri, setPausedUri] = useState<string | null>(null); // only this song stays quiet
+  const [pressed, setPressed] = useState<{ uri: string | null; play: boolean } | null>(null);
 
   useEffect(() => {
     position.set(0);
@@ -41,7 +44,8 @@ export function usePlayer(uri: string | null, active: boolean): Player {
     return () => subscription.remove();
   }, [player, position]);
 
-  const shouldPlay = active && uri !== null && pausedUri !== uri;
+  const wanted = pressed?.uri === uri ? pressed.play : autoplay;
+  const shouldPlay = active && uri !== null && wanted;
   useEffect(() => {
     // It loops: whoever is still deciding after 30 seconds wants to go on listening.
     // eslint-disable-next-line react-hooks/immutability -- expo-audio has no other way to set it
@@ -51,7 +55,7 @@ export function usePlayer(uri: string | null, active: boolean): Player {
   }, [player, shouldPlay]);
 
   function toggle() {
-    setPausedUri(playing ? uri : null);
+    setPressed({ uri, play: !playing });
     if (!playing) player.play(); // also when a phone call has paused it, not the user
   }
 
