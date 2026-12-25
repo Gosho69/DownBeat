@@ -6,8 +6,8 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import type { Analysis, Match, Mix, MixSummary, Track, User } from '@downbeat/shared';
-import { api, ApiError, getJson, postJson } from './api';
-import { measureBands } from './waveform';
+import { api, ApiError, getJson, postJson } from './api.ts';
+import { measureBands } from './waveform.ts';
 
 const PAGE = 50;
 const POLL_MS = 2000;
