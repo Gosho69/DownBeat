@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     data_dir: Path = ROOT_DIR / "data"
     models_dir: Path = ROOT_DIR / "models"
+    use_mixscorer: bool = False  # let the trained model move the mixes, see scorer/pick.py
     jwt_secret: str = "change-me"
     cookie_secure: bool = True  # send login cookies over HTTPS only
 

@@ -5,7 +5,7 @@ a fault we put into a training clip on purpose (shifted beats, wrong speed, two 
 entry) does not show up here. The app never plans such a fault, so the number would give the
 answer away in training and always be zero in the app. The model has to hear those faults.
 
-Two numbers can differ between a correct and a broken clip, and in the app too: vocal_overlap,
+Two numbers clearly differ between a correct and a broken clip, and in the app too: vocal_overlap,
 which differs between mixes of the same songs, and key_distance, which differs between pairs of
 songs but not between mixes of one pair. So accuracy on key and vocal mistakes must also be
 reported for a model without these numbers.
