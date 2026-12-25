@@ -102,6 +102,10 @@ make scorer-final   # once at the end: test split, report in ml/reports/, model 
 
 The settings are in `ml/configs/scorer_v1.toml`.
 
+**Version 1 was trained on clips made before the bass rule in `mixing/rules.py`.** With that rule,
+`make clips` picks some other mixes and deletes the clips that no longer belong. So don't run it
+again unless you also want new embeddings, a new listening check and a new training.
+
 ## Test and lint
 
 ```bash

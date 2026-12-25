@@ -124,7 +124,7 @@ mix-report: ## Score the filled-in listening sheet
 dj-bars: ## Measure which bars the DJs of the Mixotic mixes put together
 	cd backend && uv run python ../ml/scripts/dj_bars.py
 
-clips: ## Make good and broken versions of every transition (hours, can be stopped)
+clips: ## Make good and broken versions of every transition (hours, replaces old clips, see README)
 	cd backend && uv run python ../ml/scripts/training_clips.py
 
 clips-check: ## Pick pairs of a good and a broken clip and write the listening sheet
