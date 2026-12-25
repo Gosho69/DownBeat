@@ -47,10 +47,22 @@ export function usePlayer(sound: Blob | undefined) {
   }, [playing]);
 
   /** Without a sound yet, it starts by itself when the sound is there. */
-  const play = () => setWaiting(true);
+  const play = () => {
+    // Safari plays sound only after a click. A load() during the click lets this element play
+    // later too, when the download is done.
+    if (!sound) audio.current!.load();
+    setWaiting(true);
+  };
   const pause = () => {
     setWaiting(false);
     audio.current!.pause();
+  };
+  /** Back to the start, before another sound. The load() also lets that one play in Safari. */
+  const stop = () => {
+    setWaiting(false);
+    audio.current!.currentTime = 0; // also forgets a place chosen before the sound was there
+    setTime(0);
+    audio.current!.load();
   };
 
   return {
@@ -60,6 +72,7 @@ export function usePlayer(sound: Blob | undefined) {
     unplayable,
     play,
     pause,
+    stop,
     toggle: () => {
       if (!sound) return; // or it would start by itself when the download is done
       if (playing) pause();

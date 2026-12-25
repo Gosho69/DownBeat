@@ -108,7 +108,10 @@ export function bandGains(moves: Ramp[], beat: number, flick: number) {
   return { low: heard('low'), mid: heard('mid'), high: heard('high') };
 }
 
-/** The waveform of one song over the clip, as loud as the mix makes it. */
+/**
+ * The waveform of one song over the clip, as loud as the mix makes it. Every song has its own
+ * scale (see toUnit in waveform.ts), so the heights of A and B can't be compared with each other.
+ */
 export function deckBands(
   plan: MixPlan,
   clip: Clip,

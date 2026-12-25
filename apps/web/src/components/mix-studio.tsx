@@ -31,8 +31,7 @@ export function MixStudio({ mix, plans, a, b }: Props) {
 
   function select(index: number) {
     if (index === selected) return;
-    player.pause();
-    player.seek(0);
+    player.stop();
     setSelected(index);
   }
 
