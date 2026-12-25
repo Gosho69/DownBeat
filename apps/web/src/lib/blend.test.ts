@@ -94,6 +94,7 @@ function makeSong(bpm: number, camelot = '8A'): Analysis {
     lufs: -14,
     bars: Array.from({ length: 200 }, (_, i) => i * bar),
     sections: [],
+    preview_start_s: 0,
     bar_levels: [],
   };
 }
