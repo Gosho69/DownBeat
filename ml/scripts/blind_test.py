@@ -47,6 +47,13 @@ def sheet() -> Path:
     return CLIPS / "sheet.csv"
 
 
+def read_sheet() -> list[dict]:
+    try:
+        return read_csv(sheet())
+    except UnicodeError:
+        raise SystemExit("sheet.csv: save it as CSV with the encoding UTF-8") from None
+
+
 def hidden(name: str) -> Path:
     return CLIPS / "hidden" / name
 
@@ -74,12 +81,13 @@ def compare(a: Analysis, b: Analysis):
 def make_clips(songs: list[Analysis], count: int) -> None:
     if not model_path().exists():
         raise SystemExit(f"There is no model in {model_path()}.")
-    if sheet().exists() and any(r.get("better") for r in read_csv(sheet())):
-        raise SystemExit(f"{sheet().relative_to(ROOT)} has answers, and the test is one round.")
+    # Its answers can be in another file or in the notes, so a test is never replaced.
+    if sheet().exists() or hidden("key.csv").exists():
+        folder = CLIPS.relative_to(ROOT)
+        raise SystemExit(f"There is a test in {folder}. For a new one, rename that folder first.")
     hidden("").mkdir(parents=True, exist_ok=True)
-    # The old sheet goes first, so it can never lie next to new clips.
-    for old in [sheet(), hidden("key.csv"), hidden("counts.json"), *CLIPS.glob("*.mp3")]:
-        old.unlink(missing_ok=True)
+    for old in CLIPS.glob("*.mp3"):  # from a run that was stopped
+        old.unlink()
     pairs = [
         (a, b)
         for a, b in permutations(songs, 2)
@@ -88,10 +96,10 @@ def make_clips(songs: list[Analysis], count: int) -> None:
     rng = random.Random(0)
     rng.shuffle(pairs)
     print(f"{len(pairs)} pairs that fit")
-    rows, key, as_a, as_b, used = [], [], Counter(), Counter(), set()
+    found, as_a, as_b, used = [], Counter(), Counter(), set()
     counts = {"same": 0, "different": 0, "no_other_place": 0}
     for a, b in pairs:
-        if len(rows) == count:
+        if len(found) == count:
             break
         if as_a[a.file] == MAX_PER_SONG or as_b[b.file] == MAX_PER_SONG or (b.file, a.file) in used:
             continue
@@ -110,20 +118,24 @@ def make_clips(songs: list[Analysis], count: int) -> None:
         as_a[a.file] += 1
         as_b[b.file] += 1
         used.add((a.file, b.file))
+        found.append((a, b, {"rules": rules, "model": model}))
+        print(f"  found {len(found)}", flush=True)
+    print(f"MixScorer and the rules: {describe(counts)}")
+    if not found:
+        raise SystemExit("No pair of mixes to compare.")
+    # Each side comes first equally often, because people can prefer the first or the second sound.
+    orders = [("rules", "model") if i % 2 else ("model", "rules") for i in range(len(found))]
+    rng.shuffle(orders)
+    rows, key = [], []
+    for (a, b, plans), order in zip(found, orders, strict=True):
         number = f"p{len(rows) + 1:02}"  # with a letter, or spreadsheets turn 01 into 1
-        order = [("rules", rules), ("model", model)]
-        rng.shuffle(order)
         audio_a, audio_b = decode(a.file), decode(b.file)
-        for i, (_, plan) in enumerate(order, 1):
-            mix = render_transition(audio_a, audio_b, a, b, plan)
+        for i, side in enumerate(order, 1):
+            mix = render_transition(audio_a, audio_b, a, b, plans[side])
             write_mp3(mix, audio_a.sr, CLIPS / f"{number}-{i}.mp3")
         rows.append({"number": number, "better": "", "notes": ""})
         names = {"a": Path(a.file).name, "b": Path(b.file).name}
-        key.append({"number": number, "1": order[0][0], "2": order[1][0]} | names)
-        print(f"  {number}", flush=True)
-    print(f"MixScorer and the rules: {describe(counts)}")
-    if not rows:
-        raise SystemExit("No pair of mixes to compare.")
+        key.append({"number": number, "1": order[0], "2": order[1]} | names)
     write_csv(hidden("key.csv"), key)
     hidden("counts.json").write_text(json.dumps(counts))
     write_csv(sheet(), rows)
@@ -140,7 +152,7 @@ def describe(counts: dict) -> str:
 def count_answers(rows: list[dict], key: list[dict]) -> dict:
     owner = {r["number"]: r for r in key}
     if [r.get("number") for r in rows] != list(owner) or "better" not in rows[0]:
-        raise SystemExit("sheet.csv: keep all rows and columns as they were, with commas between")
+        raise SystemExit("sheet.csv: keep all rows and columns as they were")
     counts = Counter()
     for r in rows:
         answer = (r["better"] or "").strip()
@@ -153,17 +165,20 @@ def count_answers(rows: list[dict], key: list[dict]) -> dict:
 def report() -> None:
     if not sheet().exists():
         raise SystemExit("No sheet yet. Run make blind-test first.")
-    result = count_answers(read_csv(sheet()), read_csv(hidden("key.csv")))
+    result = count_answers(read_sheet(), read_csv(hidden("key.csv")))
     counts = json.loads(hidden("counts.json").read_text())
     decided = result["model"] + result["rules"]
     # Sign test: the chance of a result at least this one-sided if both were as good.
     p = round(float(binomtest(result["model"], decided).pvalue), 3) if decided else 1.0
-    RESULT.write_text(json.dumps(result | {"p": p, "places": counts}, indent=1) + "\n")
     print(f"MixScorer better {result['model']}, rules better {result['rules']}, "
           f"equal {result['equal']}")  # fmt: skip
     winner = "MixScorer" if result["model"] > result["rules"] else "the rules"
     verdict = f"{winner} chose better" if p < 0.05 else "this can be chance"
     print(f"p = {p}: {verdict}. Before that: {describe(counts)}.")
+    saved = result | {"p": p, "places": counts}
+    if RESULT.exists() and json.loads(RESULT.read_text()) != saved:
+        raise SystemExit(f"Not saved: {RESULT.relative_to(ROOT)} has another result.")
+    RESULT.write_text(json.dumps(saved, indent=1) + "\n")
     print(f"Saved {RESULT.relative_to(ROOT)}")
 
 
