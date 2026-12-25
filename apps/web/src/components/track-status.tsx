@@ -23,7 +23,6 @@ export function TrackStatus({ status }: { status: Track['status'] }) {
           Failed
         </span>
       )}
-      {status === 'ready' && 'Ready'}
     </span>
   );
 }

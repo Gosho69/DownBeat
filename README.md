@@ -22,7 +22,7 @@ brew services start redis    # job queue for the worker
 ```
 
 `uv` installs Python 3.12 by itself. The database is a [Supabase](https://supabase.com)
-project (Postgres with the `vector` extension); put its connection details in `.env`. For the mobile app, install **Expo Go** on your phone.
+project. For the mobile app, install **Expo Go** on your phone.
 
 ## Install
 
@@ -35,7 +35,8 @@ make setup-ml     # audio/ML packages: torch, essentia, demucs, MuQ, ... (severa
 
 ## Database
 
-Fill in `DATABASE_URL` and `JWT_SECRET` in `.env`, then create the tables:
+In Supabase, turn on the `vector` extension (Database, then Extensions). Fill in `DATABASE_URL`
+and `JWT_SECRET` in `.env`, then create the tables:
 
 ```bash
 make migrate      # also run it after pulling new code
@@ -107,7 +108,6 @@ apps/web/       Next.js web studio (forwards /api/* to FastAPI)
 apps/mobile/    Dig, the Expo app for iPhone and Android
 packages/shared TypeScript types shared by web and mobile
 ml/             Colab notebooks, data manifests, training configs and reports (no audio)
-tools/          Mixxx controller logger for recording training transitions
 ```
 
 ## What is not in this repo

@@ -6,8 +6,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:web": "pnpm --filter @downbeat/web dev",
-    "dev:mobile": "pnpm --filter @downbeat/mobile start",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
