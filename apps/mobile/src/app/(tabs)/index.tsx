@@ -71,15 +71,14 @@ export default function Discover() {
   }
 
   // The next card is on top at once, so the second tap of a double tap would decide about a song
-  // that nobody has seen. Taps count again after a short pause without any.
+  // that nobody has seen. Taps count again after a short pause.
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function tap(liked: boolean) {
-    const tooSoon = pause.current !== undefined;
-    clearTimeout(pause.current);
+    if (pause.current !== undefined) return; // and doesn't make the pause any longer
     pause.current = setTimeout(() => {
       pause.current = undefined;
     }, TAP_PAUSE_MS);
-    if (!tooSoon && top) decide(top, liked);
+    if (top) decide(top, liked);
   }
 
   function undo() {
@@ -88,6 +87,7 @@ export default function Discover() {
     setLeaving(null);
     setBack(last);
     setLast(null);
+    AccessibilityInfo.announceForAccessibility(`Undone. ${describe(last.track)}`);
   }
 
   // Undo is only for a moment. On another tab the song may already be put into a crate.
