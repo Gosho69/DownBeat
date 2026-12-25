@@ -28,12 +28,11 @@ from downbeat.analysis.grid import BARS_PER_PHRASE
 from downbeat.analysis.key import camelot_distance
 from downbeat.features.clips import MIX_S
 from downbeat.mixing.candidates import b_lead, bars_together
-from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, positions
+from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, gain, positions
 from downbeat.mixing.rules import VOCAL_GENRES, drums_heard, energy_term, vocal_term
 from downbeat.mixing.structure import SHORTEST_PHRASE, phrase_starts, section_starts
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.mixing.tempo import Tempo
-from downbeat.render.effects import gain
 
 CORRECT = "correct"
 PHRASE_SHIFTS = (-3, -2, 2, 3)  # bars. 4 is half a phrase and can sound right, 1 may be our error

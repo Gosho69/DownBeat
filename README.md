@@ -3,8 +3,8 @@
 DownBeat is an AI-assisted DJ mixing system. Give it two tracks and it analyses them
 (beats, bars, sections, key, loudness, stems), proposes five ways to mix from one into the
 other, renders a preview of each, and explains how to perform the transition on a
-Pioneer DDJ-FLX4. A small trained model (MixScorer) ranks the candidate transitions, with a
-rule-based scorer as the baseline and fallback.
+Pioneer DDJ-FLX4. Rules score every possible transition and choose the five. A small trained model
+(MixScorer) can choose where they start, but it is off (see MixScorer in the app).
 
 It has three parts that share one backend:
 

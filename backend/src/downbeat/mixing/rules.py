@@ -1,6 +1,6 @@
 """B0, the rule-based score: eight hand-weighted terms, each with a reason in plain words.
 
-This is the baseline that the trained model has to beat, and the fallback without it.
+It chooses the five mixes in the app, and it is the baseline that the trained model has to beat.
 Every term gives 0 (bad) to 1 (good). The score is their weighted average. The weights and
 the numbers in the tables are starting values, tuned by listening.
 """
@@ -13,12 +13,11 @@ from downbeat.analysis.grid import BARS_PER_PHRASE
 from downbeat.analysis.key import camelot_distance
 from downbeat.mixing.candidates import bars_together, vocal_clash_bars
 from downbeat.mixing.fit import GOOD_FIT, song_fit
-from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, Reason, positions
+from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, Reason, gain, positions
 from downbeat.mixing.structure import is_section_start, section_at
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.mixing.tempo import Tempo
 from downbeat.mixing.tutorial import join
-from downbeat.render.effects import gain
 
 WEIGHTS = {
     "fit": 0.15,

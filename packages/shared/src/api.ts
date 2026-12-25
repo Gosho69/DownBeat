@@ -725,8 +725,11 @@ export interface components {
       id: number;
       a: components['schemas']['TrackOut'];
       b: components['schemas']['TrackOut'];
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'queued' | 'mixing' | 'ready' | 'failed';
       /** Error */
       error: string | null;
       /**
@@ -748,8 +751,11 @@ export interface components {
       id: number;
       a: components['schemas']['TrackOut'];
       b: components['schemas']['TrackOut'];
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'queued' | 'mixing' | 'ready' | 'failed';
       /** Error */
       error: string | null;
       /**
@@ -1002,11 +1008,8 @@ export interface components {
     TransitionOut: {
       /** Mix Id */
       mix_id: number | null;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'missing' | 'queued' | 'mixing' | 'ready' | 'failed';
+      /** Status */
+      status: ('queued' | 'mixing' | 'ready' | 'failed') | 'missing';
       /** Error */
       error: string | null;
       /** Problems */

@@ -153,13 +153,13 @@ def make_mixes(set_id: Id, db: Db, user: CurrentUser) -> SetOut:
             raise HTTPException(409, f"{track.title} is not analysed yet")
     check_disk()
     check_waiting(db, user)  # one place is enough for all of them, a set has at most nine
-    mix_ids = []
-    for i in missing:
-        mix = Mix(user_id=user.id, a_id=content.tracks[i].id, b_id=content.tracks[i + 1].id)
-        db.add(mix)
-        db.flush()  # gives the mix its id
-        mix_ids.append(mix.id)
-        content.rows[i + 1].mix_id, content.rows[i + 1].choice = mix.id, None
+    tracks = content.tracks
+    mixes = [Mix(user_id=user.id, a_id=tracks[i].id, b_id=tracks[i + 1].id) for i in missing]
+    db.add_all(mixes)
+    db.flush()  # one question to the database that gives all mixes their ids
+    mix_ids = [mix.id for mix in mixes]
+    for i, mix_id in zip(missing, mix_ids, strict=True):
+        content.rows[i + 1].mix_id, content.rows[i + 1].choice = mix_id, None
     drop_full_mix(db, set_id)  # commits, or the worker could look for mixes that aren't there yet
     for n, mix_id in enumerate(mix_ids):
         try:

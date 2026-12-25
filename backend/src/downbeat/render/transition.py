@@ -9,8 +9,8 @@ import numpy as np
 from downbeat.analysis import Analysis
 from downbeat.analysis.audio import Audio
 from downbeat.analysis.bars import TARGET_LUFS
-from downbeat.mixing.plan import BEATS_PER_BAR, MixPlan, Ramp, positions
-from downbeat.render.effects import change_tempo, echo_tail, eq, gain, high_pass, limit
+from downbeat.mixing.plan import BEATS_PER_BAR, MixPlan, Ramp, gain, positions
+from downbeat.render.effects import change_tempo, echo_tail, eq, high_pass, limit
 
 BARS_AROUND = 8  # bars of A before the mix and of B after it
 FLICK_S = 0.01  # a sudden move takes 10 ms and ends exactly on its beat, so it doesn't click

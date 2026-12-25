@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 # Steady means at most 10 % of the beats are more than 70 ms from the line. A median would
-# not notice a track that jumps off the line for its last third. Tuned by the week 3 ear check.
+# not notice a track that jumps off the line for its last third. Tuned by ear.
 FAR_MS = 70.0
 MAX_FAR_SHARE = 0.1
 

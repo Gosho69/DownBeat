@@ -1,8 +1,8 @@
 """Beats and downbeats with Beat This! (Foscarin et al., ISMIR 2024), plus a tempo octave fix.
 
 Beat trackers sometimes lock on to half or double the real tempo. Each genre has a usual
-tempo range, so a result outside it is halved or doubled. The ranges are starting values
-that the week 3 ear check tunes.
+tempo range, so a result outside it is halved or doubled. The ranges are our own values.
+ml/scripts/analyse_check.py compares the result with Mixxx.
 """
 
 from dataclasses import dataclass
