@@ -1,7 +1,7 @@
 """Make the clips MixScorer learns from: good transitions, and the same ones with one mistake.
 
 Good transitions come from two places:
-    mixotic   where a real DJ left A and entered B (the trusted rows of mixotic_transitions.csv)
+    mixotic   where a real DJ left A and entered B (measured by dj_bars.py)
     jamendo   our own mixer on pairs that fit, the same number for every genre
 The mistakes are in mistakes.py. Every clip, good or broken, is made from the source songs by
 the same renderer and encoder, so the model can't learn the source or the recording quality.
@@ -65,6 +65,7 @@ from downbeat.render.transition import render_transition
 
 CLIPS = DATA / "clips"
 SHEET = MANIFESTS / "training_clips.csv"
+DJ_BARS = MANIFESTS / "mixotic_bars.csv"  # from dj_bars.py
 BITRATE = "96k"
 CLIPS_VERSION = 1  # raise it when the sound of the clips changes, so all are made again
 SEED = 0
@@ -75,9 +76,7 @@ MAX_PER_SONG = 4  # times one song is used as A, and as B
 # A technique for every length of a DJ's blend. Which one the DJ used is not known.
 BLENDS = {4: "short_blend", 8: "short_blend", 16: "bass_swap", 32: "eq_blend"}
 MAX_MOVE = 4  # bars from the DJ's point to a phrase start of A
-MAX_OFF = 0.2  # bars that B may be off A's bars. One beat is 0.25
 MARGIN_S = 13.0  # the 10 s that are heard, B up to 15 % faster, and some room for the effects
-OTHER_TEMPO = 0.15  # the mix and our analysis count beats at a different level (half or double)
 
 
 @dataclass
@@ -132,45 +131,36 @@ def mixotic_rows() -> list[dict]:
 def dj_mix(row: dict, a: Analysis, b: Analysis) -> Mix | str:
     """The DJ's transition as a mix for our renderer, or why there is none.
 
-    The alignment knows the last beat where A alone was clearly heard (cue_out_a) and the first
-    where B was (cue_in_b). In between neither song was clear, because both were playing: that
-    is the blend, and `length_beats` is its length as a negative number. If the cues overlap
-    instead, the alignment was often a few bars off in our tests, so we leave those out.
-    Inside the blend both play at the same tempo, so the two cues tell us which bar of B was on
-    which bar of A. We keep that, rounded to whole bars, and start at the nearest phrase of A,
-    because the cues are only exact to about 8 beats.
+    dj_bars.py measured which beats of A and B the DJ played together. We keep that, take the
+    length nearest to theirs, and move the start to the nearest phrase of A.
     """
+
+    def bar_at(track: Analysis, beat: int) -> float:
+        beats_before = round((track.bars[0] - track.beats[0]) * track.bpm / 60)
+        return (beat - beats_before) / BEATS_PER_BAR
+
+    # Bars are only counted right in a steady song, so check the tempo first. Uncertain bars are
+    # allowed here, because the DJ's own mix checks them below.
+    a, b = (replace(track, downbeat_agreement=1.0) for track in (a, b))
     tempo = match_tempo(a, b)
-    if not tempo.matched:
+    if not tempo.matched or tempo.b_beats_per_beat != 1:
         return "tempo"
-    beats = -int(row["length_beats"])
-    if beats < 0:
-        return "cues overlap"
-    seconds = float(row["mix_start_s"]) - float(row["mix_end_s"])
-    if beats >= 8 and abs(beats / seconds * 60 / a.bpm - 1) > OTHER_TEMPO:
-        return "half or double tempo"
 
-    def bar_at(track: Analysis, seconds: float) -> float:
-        return (seconds - track.bars[0]) * track.bpm / 60 / BEATS_PER_BAR
-
-    together = beats / BEATS_PER_BAR
-    start_a = bar_at(a, float(row["cue_out_a_s"]))
-    start_b = bar_at(b, float(row["cue_in_b_s"])) - together * tempo.b_bars_per_bar
-    # The DJ put bar on bar. If they don't meet here, the alignment slipped by some beats.
-    off = start_b - start_a * tempo.b_bars_per_bar
-    if abs(off - round(off)) > MAX_OFF:
+    # A DJ puts bar on bar. If ours don't meet there, we have the bars of one song wrong. If they
+    # do, both are most likely right: they could only be wrong by the same number of beats.
+    b_ahead = bar_at(b, int(row["beat_b"])) - bar_at(a, int(row["beat_a"]))
+    if b_ahead % 1:
         return "bars don't meet"
 
-    def bar_of_b(bar_a: float) -> int:
-        return round(start_b + (bar_a - start_a) * tempo.b_bars_per_bar)
-
-    for length in sorted(BLENDS, key=lambda n: abs(n - together)):
-        start = start_a + max(0, together - length) / 2  # the middle of a very long one
-        start = max(start, start_a - start_b / tempo.b_bars_per_bar)  # B must have started
+    overlap = int(row["overlap_beats"]) / BEATS_PER_BAR
+    middle = bar_at(a, int(row["beat_a"])) + overlap / 2
+    for length in sorted(BLENDS, key=lambda n: abs(n - overlap)):
+        start = middle - length / 2
         for exit_bar in sorted(phrase_starts(a), key=lambda bar: abs(bar - start)):
             if abs(exit_bar - start) > MAX_MOVE:
                 break
-            mix = Mix(a, b, tempo, Candidate(BLENDS[length], exit_bar, bar_of_b(exit_bar), length))
+            entry_bar = exit_bar + int(b_ahead)
+            mix = Mix(a, b, tempo, Candidate(BLENDS[length], exit_bar, entry_bar, length))
             if has_room(mix) and is_clean(mix):
                 return mix
     return "no clean place"
@@ -178,13 +168,18 @@ def dj_mix(row: dict, a: Analysis, b: Analysis) -> Mix | str:
 
 def mixotic_transitions() -> list[Transition]:
     found, left_out = [], Counter()
+    measured = {(r["mix"], r["position_a"]): r for r in read_csv(DJ_BARS)}
     for row in mixotic_rows():
+        point = measured.get((row["mix"], row["position_a"]))
+        if not point:
+            left_out["not measured"] += 1
+            continue
         paths = [analyse_tracks.mixotic_analysis(row[x]["file"]) for x in "ab"]
         if not all(analyse_tracks.is_current(p) for p in paths):
             left_out["not analysed"] += 1
             continue
         a, b = map(load, paths)
-        mix = dj_mix(row, a, b)
+        mix = dj_mix(point, a, b)
         if isinstance(mix, str):
             left_out[mix] += 1
             continue

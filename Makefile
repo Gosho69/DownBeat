@@ -4,7 +4,7 @@
         test test-integration lint format models \
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library analyse-check analyse-report sections-check sections-report \
-        mix-check mix-report clips clips-check clips-report
+        mix-check mix-report dj-bars clips clips-check clips-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -121,6 +121,9 @@ mix-report: ## Score the filled-in listening sheet
 	cd backend && uv run python ../ml/scripts/mix_check.py
 
 # Training clips for MixScorer. Audio goes to data/clips/.
+dj-bars: ## Measure which bars the DJs of the Mixotic mixes put together
+	cd backend && uv run python ../ml/scripts/dj_bars.py
+
 clips: ## Make good and broken versions of every transition (hours, can be stopped)
 	cd backend && uv run python ../ml/scripts/training_clips.py
 

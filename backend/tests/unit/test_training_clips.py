@@ -22,37 +22,52 @@ def transition(a, b, c, group="g"):
     return Transition(group, "jamendo", "train", "1", "2", Mix(a, b, match_tempo(a, b), c))
 
 
-def cues(a, b, exit_bar, entry_bar, bars, a_early=0, b_late=0, mix_bpm=120):
-    """What align_mix.py reports for a blend, if it loses the songs some beats too early."""
-    a_beats, b_beats = -a_early, bars * 4 + b_late  # last clear beat of A, first of B
-    gap = b_beats - a_beats
-    return {
-        "length_beats": str(-gap),
-        "mix_end_s": "100.0",
-        "mix_start_s": str(100 + gap * 60 / mix_bpm),
-        "cue_out_a_s": str(a.bars[exit_bar] + a_beats * 60 / a.bpm),
-        "cue_in_b_s": str(b.bars[entry_bar] + b_beats * 60 / b.bpm),
-    }
+def with_beats(track, first_bar=0, **changes):
+    """A track whose first bar comes after some beats."""
+    made = track(**changes)
+    step = 60 / made.bpm
+    made.bars = [t + first_bar * step for t in made.bars]
+    made.beats = [i * step for i in range(4 * len(made.bars) + first_bar)]
+    return made
 
 
 @pytest.mark.parametrize("bars", [4, 8, 16, 32])
-@pytest.mark.parametrize(("early", "late"), [(0, 0), (3, 2), (-5, 4)])
-def test_the_bars_of_the_dj_are_found_again(track, bars, early, late):
-    a, b = track(120), track(124)
-    c = dj_mix(cues(a, b, 48, 8, bars, early, late, 122), a, b).c
+@pytest.mark.parametrize("agreement", [0.4, 1.0])
+def test_the_bars_of_the_dj_are_kept(track, bars, agreement):
+    a = with_beats(track, 1, bpm=120, downbeat_agreement=agreement)
+    b = with_beats(track, 2, bpm=124)
+    point = {"beat_a": 1 + 48 * 4, "beat_b": 2 + 8 * 4, "overlap_beats": bars * 4}
+    c = dj_mix(point, a, b).c
     assert (c.exit_bar, c.entry_bar, c.length_bars) == (48, 8, bars)
 
 
 def test_dj_points_we_cannot_use_say_why(track):
-    a, b = track(120), track(124)
-    row = cues(a, b, 48, 8, 16)
-    singer = track(120, vocals=range(96))
-    assert dj_mix(row, a, track(150)) == "tempo"
-    assert dj_mix(row | {"length_beats": "32"}, a, b) == "cues overlap"
-    assert dj_mix(cues(a, b, 48, 8, 16, mix_bpm=60), a, b) == "half or double tempo"
-    slipped = row | {"cue_in_b_s": str(float(row["cue_in_b_s"]) + 60 / b.bpm)}  # by one beat
-    assert dj_mix(slipped, a, b) == "bars don't meet"
-    assert dj_mix(row, singer, track(124, vocals=range(96))) == "no clean place"
+    a, b = with_beats(track, bpm=120), with_beats(track, bpm=124)
+    point = {"beat_a": 48 * 4, "beat_b": 8 * 4, "overlap_beats": 64}
+    assert dj_mix(point | {"beat_b": 8 * 4 + 2}, a, b) == "bars don't meet"
+    assert dj_mix(point, a, with_beats(track, bpm=150)) == "tempo"
+    drifting = with_beats(track, bpm=124, steady_tempo=False)
+    assert dj_mix(point | {"beat_b": 8 * 4 + 2}, a, drifting) == "tempo"
+    a, b = (with_beats(track, bpm=bpm, vocals=range(96)) for bpm in (120, 124))
+    assert dj_mix(point, a, b) == "no clean place"
+
+
+def test_a_song_is_found_where_the_dj_played_it():
+    pytest.importorskip("librosa")
+    from dj_bars import find_places, meeting_point
+
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=(2, 200, 160))
+    mix = np.concatenate([a[100:148], (a[148:164] + b[20:36]) / 2, b[36:100]])
+    places = {"a": find_places(mix, a), "b": find_places(mix, b)}
+    places["beats"] = list(np.arange(len(mix) + 1) * 0.5)
+    point = meeting_point(places)
+    assert point["beat_a"] - point["beat_b"] == 148 - 20
+    assert abs(point["beat_a"] + point["overlap_beats"] / 2 - 156) <= 4  # the middle of the blend
+    places["beats"] = [t + (i > 60) * 0.5 for i, t in enumerate(places["beats"])]
+    assert meeting_point(places) == "beats of the mix unclear"
+    places["b"] = find_places(mix, rng.normal(size=(200, 160)))
+    assert meeting_point(places) == "song not found"
 
 
 def test_real_mixotic_rows_share_no_dj_and_no_song_between_splits():
@@ -143,6 +158,17 @@ def test_the_heard_part_is_the_same_as_from_the_whole_songs(track, monkeypatch):
     assert np.abs(short - whole).max() < 0.01 * np.abs(whole).max()
 
 
+def test_the_broken_clip_is_not_always_the_same_one_of_the_two():
+    rows = [
+        {"clip": f"{kind}{i}", "group": i, "kind": kind, "split": "train"}
+        | {"genre_a": "edm", "genre_b": "edm"}
+        for i in range(500)
+        for kind in (CORRECT, "beats")
+    ]
+    sheet = clips_check.pick(rows, 40)
+    assert 10 <= sum(r["clip_1"].startswith("beats") for r in sheet) <= 30
+
+
 def test_check_sheet_hides_the_answer_and_the_report_finds_it(track, tmp_path, monkeypatch, capsys):
     ts = [transition(track(), track(), Candidate("cut", 64, 16, 0), f"g{i}") for i in range(20)]
     rows = [r for t in ts for r in recipes(t)]
@@ -151,6 +177,11 @@ def test_check_sheet_hides_the_answer_and_the_report_finds_it(track, tmp_path, m
     first = Counter(kinds[r["clip_1"]] == CORRECT for r in sheet)
     assert first[True] and first[False]
     assert all(kinds[r["clip_1"]] != kinds[r["clip_2"]] for r in sheet)
+
+    more = [transition(track(), track(), Candidate("cut", 64, 16, 0), f"h{i}") for i in range(2)]
+    later = clips_check.pick([r for t in more for r in recipes(t)] + rows, 10)
+    pairs = [{(r["clip_1"], r["clip_2"]) for r in s} for s in (sheet, later)]
+    assert len(pairs[0] - pairs[1]) <= 2 * len(set(r["kind"] for r in sheet))
 
     for r in sheet:
         r["notes"] = ""

@@ -32,13 +32,16 @@ TARGET = 0.8  # share of each kind that must be heard. Guessing gives 0.5
 def pick(rows: list[dict], per_kind: int) -> list[dict]:
     """The sheet, with the good and the broken clip of each pair in random order."""
     correct = {r["group"]: r for r in rows if r["kind"] == CORRECT}
-    rng = random.Random(0)
     picked = []
     for kind in MISTAKES:
         broken = [r for r in rows if r["kind"] == kind and r["split"] == "train"]
-        for r in rng.sample(broken, min(per_kind, len(broken))):
+        # A random order that stays when transitions are added, so most answers are kept.
+        broken.sort(key=lambda r: random.Random(r["clip"]).random())
+        for r in broken[:per_kind]:
             clips = [r["clip"], correct[r["group"]]["clip"]]
-            rng.shuffle(clips)
+            # Its own seed: with the one above, the clips picked for their low number would all
+            # be shuffled the same way, and the answer would always be 2.
+            random.Random(f"order {r['clip']}").shuffle(clips)
             picked.append(
                 {
                     "kind": kind,
