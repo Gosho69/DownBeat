@@ -81,7 +81,11 @@ function withOutbox(state: State, outbox: Unsent[]): State {
 }
 
 function changed(mine: Library) {
-  mine.view = viewOf(mine);
+  show(mine, viewOf(mine));
+}
+
+function show(mine: Library, view: View) {
+  mine.view = view;
   listeners.forEach((listener) => listener());
 }
 
@@ -102,10 +106,10 @@ export function useLibrary(): View {
 }
 
 /** Do something. It is saved on the phone when this returns, and sent as soon as possible. */
-export function act(action: Action) {
+export function act(...actions: Action[]) {
   const mine = current();
   if (!mine) return;
-  mine.outbox = [...mine.outbox, addToOutbox(mine.userId, action)];
+  mine.outbox = [...mine.outbox, ...addToOutbox(mine.userId, actions)];
   changed(mine);
   sync();
 }
@@ -154,7 +158,13 @@ async function syncOnce() {
         : applyAction(mine.snapshot, first.action);
       saveSnapshot(mine.userId, mine.snapshot, first);
       mine.outbox = mine.outbox.slice(1);
-      changed(mine);
+      if (refused) {
+        changed(mine);
+      } else {
+        // It only went from the outbox into the snapshot, so the screens show the same as before.
+        // Working that out again after each of 500 actions would make the phone slow.
+        show(mine, { ...mine.view, unsent: mine.outbox.length });
+      }
     }
     // All three at once. Nothing is sent meanwhile, so the answers belong together.
     const [crates, inbox, songs] = await Promise.all([
