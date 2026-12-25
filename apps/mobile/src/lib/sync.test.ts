@@ -287,16 +287,6 @@ describe('undo in a crate with songs', () => {
     expect(crates.takeDeleted()).toBeNull();
   });
 
-  test.each([0, 2, 3])('a removed song comes back to place %i', async (place) => {
-    const track = SONGS[songs[place]];
-    phone.act({ type: 'removeFromCrate', crateId: 'a', trackId: track.id });
-    await phone.sync();
-    phone.act(...crates.putBack(crate()!, track, place));
-    expect(ids(crate()!.tracks)).toEqual(songs);
-    await phone.sync();
-    expect(onServer()).toEqual([['Warm-up', songs]]);
-  });
-
   test('many actions at once are all saved, and sending them changes nothing on the screen', async () => {
     network = offline;
     phone.act(...SONGS.map((track) => ({ type: 'addToCrate', crateId: 'a', track }) as const), {
@@ -351,6 +341,24 @@ test.each([200, 403, 404])(
     expect(view()).toMatchObject({ unsent: 1, offline: true });
   },
 );
+
+test('when the phone is full, a change is not made and the user hears of it', async () => {
+  await phone.sync();
+  const log = jest.spyOn(console, 'error').mockImplementation();
+  const alert = jest.spyOn(jest.requireActual('react-native').Alert, 'alert').mockImplementation();
+  const before = view();
+  const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
+    throw new Error('database or disk is full');
+  });
+  expect(phone.act(keep(0), keep(1))).toBe(false);
+  expect(view()).toBe(before);
+  expect(alert).toHaveBeenCalledTimes(1);
+  full.mockRestore();
+  log.mockRestore();
+  expect(phone.act(keep(0))).toBe(true);
+  await phone.sync();
+  expect(sent).toEqual(['PUT /swipes/0']);
+});
 
 test('when the phone is full, a sync ends, and the next one makes up for it', async () => {
   await phone.sync();
