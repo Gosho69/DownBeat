@@ -1,8 +1,7 @@
-import type { Track } from '@downbeat/shared';
 import { AlertIcon, ClockIcon, SpinnerIcon } from './icons';
 
-/** The state of the analysis, in a word. Announced to screen readers when it changes. */
-export function TrackStatus({ status }: { status: Track['status'] }) {
+/** The state of a song or a mix, in a word. Nothing when it is ready. Announced to screen readers when it changes. */
+export function TrackStatus({ status }: { status: string }) {
   return (
     <span role="status" className="flex items-center gap-2 font-semibold whitespace-nowrap">
       {status === 'queued' && (
@@ -11,10 +10,10 @@ export function TrackStatus({ status }: { status: Track['status'] }) {
           Waiting
         </>
       )}
-      {status === 'analysing' && (
+      {(status === 'analysing' || status === 'mixing') && (
         <>
           <SpinnerIcon className="size-5 text-main" />
-          Analysing
+          {status === 'mixing' ? 'Mixing' : 'Analysing'}
         </>
       )}
       {status === 'failed' && (

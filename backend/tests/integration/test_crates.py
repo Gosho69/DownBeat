@@ -193,6 +193,15 @@ def test_users_cannot_see_or_change_each_others_crates(api, add_track):
     assert boss.put(f"/crates/{crate_id}", json={"name": "Mine now"}).status_code == 404
 
 
+def test_an_admin_cannot_keep_the_uploads_of_others(api, add_track):
+    boss = api("boss", role="admin")
+    api("ana")
+    upload = add_track("Private", owner="ana")
+    assert boss.get(f"/tracks/{upload}").status_code == 200
+    assert boss.put(f"/swipes/{upload}", json={"liked": True}).status_code == 404
+    assert boss.put(f"/crates/{make_crate(boss)}/tracks/{upload}").status_code == 404
+
+
 def test_crate_names_are_trimmed_and_checked(api):
     client = api("ana")
     make_crate(client, f"  {'x' * 60}\n")

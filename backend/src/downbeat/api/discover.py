@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from downbeat.api.deps import CurrentUser, Db, Id, VisibleTrack
+from downbeat.api.deps import CurrentUser, Db, Id, UsableTrack
 from downbeat.api.schemas import SwipeIn, TrackOut
 from downbeat.db.models import Crate, CrateTrack, Swipe, Track, User
 
@@ -34,7 +34,7 @@ def discover(
 
 
 @router.put("/swipes/{track_id}", status_code=204)
-def put_swipe(body: SwipeIn, track: VisibleTrack, db: Db, user: CurrentUser) -> None:
+def put_swipe(body: SwipeIn, track: UsableTrack, db: Db, user: CurrentUser) -> None:
     """Like or pass a track. A new decision replaces the old one."""
     swipe = insert(Swipe).values(user_id=user.id, track_id=track.id, liked=body.liked)
     db.execute(
