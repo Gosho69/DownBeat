@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { Track } from '@downbeat/shared';
-import { ApiError } from '@/lib/api';
+import { isMissing } from '@/lib/api';
 import { asSentence, GENRE_NAMES, licenceName, studioUrl } from '@/lib/format';
 import { trackQuery } from '@/lib/queries';
 import { buttonStyle } from './button';
@@ -36,8 +36,7 @@ export function TrackPage({ id }: { id: number }) {
 }
 
 function LoadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
-  // 422: the address has something else than a number, like /tracks/abc.
-  if (error instanceof ApiError && [404, 422].includes(error.status)) {
+  if (isMissing(error)) {
     return <h1 className="font-display text-display font-extrabold">This song does not exist</h1>;
   }
   return <ErrorNote message={error.message} onRetry={onRetry} />;
