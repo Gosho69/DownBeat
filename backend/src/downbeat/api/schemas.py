@@ -18,6 +18,7 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Genre = Literal["edm", "pop", "hiphop", "rnb", "latin"]
 
 TrackStatus = Literal["queued", "analysing", "ready", "failed"]
+MixStatus = Literal["queued", "mixing", "ready", "failed"]
 SetStatus = Literal["draft", "queued", "rendering", "ready", "failed"]
 
 # Spaces around the name are removed before the length is checked.
@@ -170,7 +171,7 @@ class MixSummaryOut(BaseModel):
     id: int
     a: TrackOut
     b: TrackOut
-    status: str
+    status: MixStatus
     error: str | None
     created_at: datetime
 
@@ -241,7 +242,7 @@ class OptionOut(BaseModel):
 
 class TransitionOut(BaseModel):
     mix_id: int | None
-    status: Literal["missing", "queued", "mixing", "ready", "failed"]
+    status: MixStatus | Literal["missing"]
     error: str | None
     problems: list[str]  # why the songs don't fit
     choice: int | None  # number of the option in effect, null until all transitions are ready
