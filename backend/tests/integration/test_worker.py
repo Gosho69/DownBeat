@@ -86,6 +86,15 @@ def test_the_worker_goes_on_after_redis_stopped(sessions, tracks, analysed, afte
     assert len(analysed) == 2  # nothing ran twice
 
 
+def test_the_worker_finds_waiting_songs_when_redis_lost_its_jobs(
+    sessions, tracks, analysed, after_job
+):
+    after_job(2, lambda number: number == 1 and queue_module.queue.empty())
+    main.main()
+    assert statuses(sessions, tracks) == ["ready", "ready"]
+    assert len(analysed) == 2
+
+
 def test_the_worker_stops_when_asked_while_redis_is_away(sessions, tracks, after_job, monkeypatch):
     def lose_redis(number):
         raise RedisConnectionError("down")

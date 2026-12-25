@@ -31,12 +31,15 @@ class Worker(SimpleWorker):
         delays the end of the worker by a minute."""
 
     def perform_job(self, *args) -> bool:
+        done = jobs_left = False
         try:
             done = super().perform_job(*args)
+            jobs_left = not queue.is_empty()
         except RedisError as e:
             log.warning("Lost Redis during a job: %s", e)
-            done = False
-        if not done:  # Redis or the database may have been away
+        # Redis or the database may have been away. An empty queue is normal at the end, but it
+        # can also mean that Redis came back without its jobs, so look in the database.
+        if not (done and jobs_left):
             self.start_clean()
         return done
 
