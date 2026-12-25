@@ -53,9 +53,10 @@ api-types: ## Write the TypeScript types of the API to packages/shared (after an
 		| pnpm --filter @downbeat/shared exec openapi-typescript --output src/api.ts
 	pnpm exec prettier --write packages/shared/src/api.ts
 
-test: ## Run unit tests (backend and web)
+test: ## Run unit tests (backend, web and mobile)
 	cd backend && uv run pytest -m "not integration"
 	pnpm --filter @downbeat/web test
+	pnpm --filter @downbeat/mobile test
 
 test-integration: ## Run integration tests (needs Supabase and Redis)
 	cd backend && uv run pytest -m integration

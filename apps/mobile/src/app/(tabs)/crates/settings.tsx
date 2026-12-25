@@ -1,0 +1,73 @@
+import Constants from 'expo-constants';
+import { Link } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Button } from '@/components/button';
+import { Card, Row } from '@/components/card';
+import { ChevronLeftIcon } from '@/components/icons';
+import { Screen } from '@/components/screen';
+import { Text } from '@/components/text';
+import { logout, serverAnswers } from '@/lib/api';
+import { API_URL } from '@/lib/config';
+import { useSession } from '@/lib/session';
+import { colors, space } from '@/lib/theme';
+
+const SERVER_TEXT = {
+  checking: { text: 'Checking', color: 'muted' },
+  yes: { text: 'Answering', color: 'success' },
+  no: { text: 'Not answering', color: 'danger' },
+} as const;
+
+export default function Settings() {
+  const session = useSession();
+  const [server, setServer] = useState<keyof typeof SERVER_TEXT>('checking');
+
+  useEffect(() => {
+    if (server === 'checking') serverAnswers().then((answers) => setServer(answers ? 'yes' : 'no'));
+  }, [server]);
+
+  const { text, color } = SERVER_TEXT[server];
+  return (
+    <Screen
+      title="Settings"
+      back={
+        <Link href="/crates" dismissTo asChild>
+          <Pressable style={styles.back}>
+            <ChevronLeftIcon color={colors.mainStrong} />
+            <Text kind="title" color="mainStrong">
+              Crates
+            </Text>
+          </Pressable>
+        </Link>
+      }
+    >
+      <ScrollView contentContainerStyle={styles.content}>
+        <Card>
+          <Row title="Account" detail={session?.user.email ?? ''} />
+          <Row title="Server" detail={API_URL}>
+            <Text kind="small" color={color}>
+              {text}
+            </Text>
+          </Row>
+          <Row title="Version" detail={Constants.expoConfig?.version ?? ''} last />
+        </Card>
+        {server === 'no' && (
+          <Button title="Check the server again" onPress={() => setServer('checking')} />
+        )}
+        <Button kind="danger" title="Log out" onPress={logout} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  back: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+    paddingHorizontal: space[4],
+  },
+  content: { gap: space[4], paddingHorizontal: 20, paddingBottom: space[5] },
+});

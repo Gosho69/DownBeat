@@ -171,7 +171,7 @@ and it doesn't show that it is worse either:
 ## Test and lint
 
 ```bash
-make test               # backend and web unit tests
+make test               # backend, web and mobile unit tests
 make test-integration   # needs the migrated database and Redis, leaves nothing behind
 make lint               # ruff, ESLint, TypeScript, Prettier
 ```
