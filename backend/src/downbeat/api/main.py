@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from downbeat import __version__
-from downbeat.api import admin, auth, tracks
+from downbeat.api import admin, auth, mixes, tracks
 from downbeat.core.security import check_secret
 
 
@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="DownBeat API", version=__version__, lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(tracks.router)
+app.include_router(mixes.router)
 app.include_router(admin.router)
 
 

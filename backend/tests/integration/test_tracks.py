@@ -1,8 +1,11 @@
+import asyncio
+
 import pytest
+from sqlalchemy import select
 
 from downbeat.analysis import AudioError
 from downbeat.api import tracks
-from downbeat.db.models import Track
+from downbeat.db.models import Track, User
 from downbeat.worker import jobs
 from downbeat.worker.queue import enqueue_analysis
 
@@ -15,6 +18,11 @@ def upload(client, filename="Night Drive.mp3", body=b"some audio", **params):
 
 def stored_files(data_dir):
     return list((data_dir / "uploads").glob("*"))
+
+
+def own_tracks(client):
+    """Without the library, which may be filled in the development database."""
+    return [t for t in client.get("/tracks").json() if t["owner_id"] is not None]
 
 
 def add_library_track(sessions, **values) -> int:
@@ -68,8 +76,32 @@ def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
     assert upload(client, "../../etc/passwd").status_code == 400
     assert upload(client, "empty.mp3", b"").status_code == 400
     assert upload(client, "big.mp3", b"x" * 1001).status_code == 413
+    assert upload(client, genre="polka").status_code == 422
+    assert upload(client, title="x" * 201).status_code == 422
     assert stored_files(data_dir) == []
-    assert client.get("/tracks").json() == []
+    assert own_tracks(client) == []
+
+
+def test_a_nul_character_is_refused(api, data_dir):
+    client = api("ana")
+    assert client.get("/tracks", params={"q": "a\0b"}).status_code == 422
+    assert upload(client, "a\0b.mp3").status_code == 422
+    assert upload(client, title="a\0b").status_code == 422
+    assert upload(client, artist="a\0b").status_code == 422
+    assert stored_files(data_dir) == []
+
+
+def test_a_slow_upload_does_not_hold_a_database_connection(db, data_dir):
+    held = []
+
+    class SlowRequest:
+        async def stream(self):
+            held.append(db.in_transaction())
+            yield b"some audio"
+
+    db.scalar(select(1))  # like the login check, which takes a connection
+    asyncio.run(tracks.save_upload(SlowRequest(), db, user=User(id=1), filename="a.mp3"))
+    assert held == [False]
 
 
 def test_file_that_is_not_audio_fails_with_a_reason(api, run_jobs, monkeypatch):
@@ -102,7 +134,7 @@ def test_upload_without_redis_leaves_nothing_behind(api, data_dir, redis_down):
     client = api("ana")
     assert upload(client).status_code == 503
     assert stored_files(data_dir) == []
-    assert client.get("/tracks").json() == []
+    assert own_tracks(client) == []
 
 
 def test_guests_can_only_log_in(api, data_dir):
@@ -126,7 +158,7 @@ def test_users_cannot_reach_each_others_tracks(api):
     bob = api("bob")
     for part in ["", "/analysis", "/audio", "/preview"]:
         assert bob.get(f"/tracks/{track_id}{part}").status_code == 404
-    assert bob.get("/tracks").json() == []
+    assert own_tracks(bob) == []
     assert bob.get("/tracks/99999999999").status_code == 422  # too large for an id
 
 
@@ -149,6 +181,7 @@ def test_search_and_pages(api):
     assert titles(q="search test", limit=1, offset=1) == ["Two"]
     assert titles(q="%") == ["100%"]  # % is a normal character here
     assert client.get("/tracks", params={"limit": 1000}).status_code == 422
+    assert client.get("/tracks", params={"offset": 2**63}).status_code == 422
 
 
 def test_admin_endpoints_need_an_admin(api, analysed, run_jobs):

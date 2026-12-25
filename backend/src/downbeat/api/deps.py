@@ -4,19 +4,21 @@ There are three roles. A guest is anyone without a valid token and can only regi
 in. A user sees their own tracks and the library. An admin sees everything.
 """
 
+from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Path
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from downbeat.api.schemas import MAX_ID
 from downbeat.core.security import read_token
-from downbeat.db.models import Track, User
+from downbeat.db.models import Mix, Track, User
 from downbeat.db.session import get_db
 
-MAX_ID = 2**31 - 1  # the largest number an id column can hold
-
-Db = Annotated[Session, Depends(get_db)]
+# "function": give the connection back before the response is sent. Otherwise 15 people who
+# listen to a track on a slow network would use up all connections.
+Db = Annotated[Session, Depends(get_db, scope="function")]
 Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 
 
@@ -42,10 +44,8 @@ def require_admin(user: CurrentUser) -> User:
     return user
 
 
-def visible_track(
-    track_id: Annotated[int, Path(ge=1, le=MAX_ID)], db: Db, user: CurrentUser
-) -> Track:
-    """The track in the URL, if this user may see it.
+def find_track(db: Session, user: User, track_id: int) -> Track:
+    """The track, if this user may see it.
 
     Someone else's track gives 404 like a missing one, so nobody can find out which ids exist.
     """
@@ -55,4 +55,26 @@ def visible_track(
     return track
 
 
+Id = Annotated[int, Path(ge=1, le=MAX_ID)]
+
+
+def visible_track(track_id: Id, db: Db, user: CurrentUser) -> Track:
+    return find_track(db, user, track_id)
+
+
+def visible_mix(mix_id: Id, db: Db, user: CurrentUser) -> Mix:
+    mix = db.get(Mix, mix_id)
+    if mix is None or (mix.user_id != user.id and user.role != "admin"):
+        raise HTTPException(404, "Mix not found")
+    return mix
+
+
+def existing(path: FilePath) -> FilePath:
+    """The files can be gone while the database still knows the track, like on a new computer."""
+    if not path.is_file():
+        raise HTTPException(404, "The file is missing on the server")
+    return path
+
+
 VisibleTrack = Annotated[Track, Depends(visible_track)]
+VisibleMix = Annotated[Mix, Depends(visible_mix)]
