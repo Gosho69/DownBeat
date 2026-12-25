@@ -134,8 +134,8 @@ class PlanOut(BaseModel):
     ramps: list[RampOut]
 
 
-class MixOut(BaseModel):
-    """`plans` and `problems` are null until the status is ready."""
+class MixSummaryOut(BaseModel):
+    """A mix in a list, without its plans: they are about 10 KB per mix."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -144,6 +144,11 @@ class MixOut(BaseModel):
     b: TrackOut
     status: str
     error: str | None
+    created_at: datetime
+
+
+class MixOut(MixSummaryOut):
+    """`plans` and `problems` are null until the status is ready."""
+
     problems: list[str] | None
     plans: list[PlanOut] | None
-    created_at: datetime

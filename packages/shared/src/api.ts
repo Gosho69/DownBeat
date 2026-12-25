@@ -415,10 +415,29 @@ export interface components {
       status: string;
       /** Error */
       error: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
       /** Problems */
       problems: string[] | null;
       /** Plans */
       plans: components['schemas']['PlanOut'][] | null;
+    };
+    /**
+     * MixSummaryOut
+     * @description A mix in a list, without its plans: they are about 10 KB per mix.
+     */
+    MixSummaryOut: {
+      /** Id */
+      id: number;
+      a: components['schemas']['TrackOut'];
+      b: components['schemas']['TrackOut'];
+      /** Status */
+      status: string;
+      /** Error */
+      error: string | null;
       /**
        * Created At
        * Format: date-time
@@ -965,7 +984,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['MixOut'][];
+          'application/json': components['schemas']['MixSummaryOut'][];
         };
       };
       /** @description Validation Error */

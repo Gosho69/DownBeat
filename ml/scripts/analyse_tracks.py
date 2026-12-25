@@ -177,10 +177,13 @@ def main() -> None:
 
     if args.mixotic:
         jobs = mixotic_jobs()
+        if not jobs:  # only training needs them, and `make analyse-all` also fills the library
+            print("No Mixotic audio found, so there is nothing to analyse.")
+            return
     else:
         jobs = jamendo_jobs(pick_tracks(None if args.all else args.count, args.split))
     if not jobs:
-        raise SystemExit("No audio found. Run `make data-jamendo` or `make mixotic-sources` first.")
+        raise SystemExit("No audio found. Run `make data-jamendo` first.")
     print_result(jobs, run(jobs, args.device))
 
 

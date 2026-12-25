@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from downbeat.analysis import Analysis, AudioError, analyse, load, save
 from downbeat.analysis.preview import make_preview
@@ -13,6 +13,7 @@ from downbeat.mixing import MixError, MixPlan, build_variants
 from downbeat.mixing.fit import match_problems
 from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
+from downbeat.worker.queue import clear_queue, enqueue_analysis, enqueue_mix
 
 
 def analyse_track(track_id: int) -> None:
@@ -75,7 +76,8 @@ def plan_json(plan: MixPlan) -> dict:
 def with_titles(error: Exception, titles: dict[Path, str]) -> str:
     """The message names our files on disk. The user knows the tracks by their titles."""
     message = str(error)
-    # Whole paths first: the name 234.mp3 is also a part of the path audio/1234.mp3.
+    # Whole paths and long names first: 234.mp3 is also a part of audio/1234.mp3.
+    titles = dict(sorted(titles.items(), key=lambda item: -len(item[0].name)))
     for name_of in (lambda p: str(p.resolve()), str, lambda p: p.name):
         for path, title in titles.items():
             message = message.replace(name_of(path), title)
@@ -121,3 +123,17 @@ def fail_interrupted() -> None:
             .values(status="failed", error="The mix was interrupted.")
         )
         db.commit()
+
+
+def queue_waiting() -> None:
+    """Queue all waiting tracks and mixes again, because Redis may have lost their jobs.
+
+    Runs when the worker starts. The queue is emptied before we read the database, so nothing
+    is done twice, and a job that the API adds in between is not lost.
+    """
+    clear_queue()
+    with SessionLocal() as db:
+        for table, enqueue in ((Track, enqueue_analysis), (Mix, enqueue_mix)):
+            waiting = select(table.id).where(table.status == "queued").order_by(table.id)
+            for row_id in db.scalars(waiting):
+                enqueue(row_id)

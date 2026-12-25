@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from downbeat.analysis import AudioError
 from downbeat.api import tracks
-from downbeat.db.models import Track
+from downbeat.db.models import Track, User
 from downbeat.worker import jobs
 from downbeat.worker.queue import enqueue_analysis
 
@@ -76,8 +76,19 @@ def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
     assert upload(client, "../../etc/passwd").status_code == 400
     assert upload(client, "empty.mp3", b"").status_code == 400
     assert upload(client, "big.mp3", b"x" * 1001).status_code == 413
+    assert upload(client, genre="polka").status_code == 422
+    assert upload(client, title="x" * 201).status_code == 422
     assert stored_files(data_dir) == []
     assert own_tracks(client) == []
+
+
+def test_a_nul_character_is_refused(api, data_dir):
+    client = api("ana")
+    assert client.get("/tracks", params={"q": "a\0b"}).status_code == 422
+    assert upload(client, "a\0b.mp3").status_code == 422
+    assert upload(client, title="a\0b").status_code == 422
+    assert upload(client, artist="a\0b").status_code == 422
+    assert stored_files(data_dir) == []
 
 
 def test_a_slow_upload_does_not_hold_a_database_connection(db, data_dir):
@@ -89,7 +100,7 @@ def test_a_slow_upload_does_not_hold_a_database_connection(db, data_dir):
             yield b"some audio"
 
     db.scalar(select(1))  # like the login check, which takes a connection
-    asyncio.run(tracks.save_upload(SlowRequest(), db, user=None, filename="a.mp3"))
+    asyncio.run(tracks.save_upload(SlowRequest(), db, user=User(id=1), filename="a.mp3"))
     assert held == [False]
 
 
