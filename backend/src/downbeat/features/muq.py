@@ -13,6 +13,7 @@ from downbeat.features.clips import MODEL_SR
 
 # After a change here or in clips.py, delete data/features/ and train again.
 MODEL = "OpenMuQ/MuQ-large-msd-iter"
+REVISION = "0562a57814f6f8bbd9fdea0a25921a2fce1a841a"  # so an update can't change the numbers
 LAYERS = (3, 6, 9, 12)  # of 12. Which one MixScorer uses is in its config
 PART_S = 5.0
 SIZE = 1024
@@ -22,7 +23,7 @@ SIZE = 1024
 def load_muq(device: str):
     from muq import MuQ
 
-    return MuQ.from_pretrained(MODEL).to(device).eval()
+    return MuQ.from_pretrained(MODEL, revision=REVISION).to(device).eval()
 
 
 def embed(clips: np.ndarray, device: str | None = None) -> np.ndarray:
