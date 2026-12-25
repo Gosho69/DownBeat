@@ -70,8 +70,8 @@ keep the old bars of a song that has a new analysis.
 make dev          # starts the API (:8000), worker and web app (:3000)
 ```
 
-Ctrl+C stops everything, but the worker first finishes the song it is analysing, which can take a
-minute. Press Ctrl+C again to stop at once.
+Ctrl+C stops everything, but the worker first finishes the song, mix or set it is working on, which
+can take a few minutes. Press Ctrl+C again to stop at once.
 
 - Web app: http://localhost:3000 (create an account, then upload a song)
 - API docs: http://localhost:8000/docs
@@ -279,4 +279,5 @@ models in `models/` (both gitignored). Trained model files will be attached to G
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Third-party models and music keep their own licences.
+Code: MIT (see `LICENSE`). Third-party libraries, models and music keep their own licences
+(Essentia, for example, is AGPL).
