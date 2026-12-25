@@ -7,6 +7,9 @@ import { useSyncExternalStore } from 'react';
 export type Session = { accessToken: string; refreshToken: string; user: User };
 
 const KEY = 'session';
+// A refresh can end while the phone is locked, so the tokens must be writable then. They never
+// leave this phone, not even in a backup.
+const OPTIONS = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 let session = readSaved();
 const listeners = new Set<() => void>();
@@ -24,13 +27,24 @@ export function getSession(): Session | null {
 }
 
 /**
- * Log in with a session, renew it, or log out with null. This saves at once instead of with a
- * promise, so two changes in a row can never be saved in the wrong order.
+ * Log in with a session, renew it, or log out with null. The app always goes on with the new one,
+ * also if it can't be saved.
  */
 export function setSession(next: Session | null) {
-  SecureStore.setItem(KEY, JSON.stringify(next)); // logging out writes "null" over the tokens
   session = next;
+  save(next);
   listeners.forEach((listener) => listener());
+}
+
+/** Saves at once instead of with a promise, so two changes can't be saved in the wrong order. */
+function save(next: Session | null) {
+  try {
+    SecureStore.setItem(KEY, JSON.stringify(next), OPTIONS); // logging out writes "null"
+  } catch {
+    // An older login of the same user is still useful after a restart, but after logging out it must
+    // not come back. Deleting can work when writing doesn't, because it needs no encryption.
+    if (next === null) SecureStore.deleteItemAsync(KEY).catch(() => {});
+  }
 }
 
 function subscribe(listener: () => void) {
