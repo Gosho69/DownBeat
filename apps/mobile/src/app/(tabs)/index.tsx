@@ -33,7 +33,8 @@ export default function Discover() {
   const [last, setLast] = useState<Decision | null>(null); // can be undone
   const [leaving, setLeaving] = useState<Decision | null>(null); // still flying off the screen
   const [back, setBack] = useState<Decision | null>(null); // came back with Undo
-  const [open, setOpen] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null); // the song whose sheet is open
+  if (openId !== null && openId !== top?.id) setOpenId(null);
   const [height, setHeight] = useState(450);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const small = screenHeight < 700;
@@ -53,11 +54,11 @@ export default function Discover() {
   function decide(track: Track, liked: boolean): boolean {
     const { deck: now } = getLibrary().state;
     if (now?.[topOf(now)]?.track.id !== track.id) return false;
-    act({ type: liked ? 'keep' : 'skip', track }); // saved first, everything below is only for the eye
+    // Saved first, everything below is only for the eye.
+    if (!act({ type: liked ? 'keep' : 'skip', track })) return false;
     setLeaving({ track, liked });
     setLast({ track, liked });
     setBack(null);
-    setOpen(false);
     AccessibilityInfo.announceForAccessibility(
       `${liked ? 'Kept' : 'Skipped'}. ${next ? `Next: ${describe(next)}` : 'That was the last song'}`,
     );
@@ -71,7 +72,7 @@ export default function Discover() {
 
   function undo() {
     if (!last) return;
-    act({ type: 'undoSwipe', trackId: last.track.id });
+    if (!act({ type: 'undoSwipe', trackId: last.track.id })) return;
     setLeaving(null);
     setBack(last);
     setLast(null);
@@ -111,7 +112,7 @@ export default function Discover() {
             height={height}
             comingFrom={back?.track.id === card.track.id ? sideOf(back) : undefined}
             offline={offline}
-            onOpen={() => setOpen(true)}
+            onOpen={() => setOpenId(card.track.id)}
             onDecide={(liked) => decide(card.track, liked)}
           />
         ))}
@@ -127,12 +128,12 @@ export default function Discover() {
           canUndo ? { text: `${last.liked ? 'Kept' : 'Skipped'} ${last.track.title}`, undo } : null
         }
       />
-      {open && top && (
+      {top && openId === top.id && (
         <TrackSheet
           track={top}
           player={player}
           width={screenWidth}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpenId(null)}
         />
       )}
     </Screen>
