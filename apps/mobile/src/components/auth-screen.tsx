@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { login, register } from '@/lib/api';
+import { hasEnded } from '@/lib/session';
 import { colors, space, type } from '@/lib/theme';
 import { Button } from './button';
 import { ErrorNote } from './error-note';
@@ -127,6 +128,11 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         <Text kind="display" role="heading" style={styles.title}>
           {text.title}
         </Text>
+        {mode === 'login' && hasEnded() && (
+          <Text color="muted">
+            Your login has ended, so please log in again. Your changes are kept on this phone.
+          </Text>
+        )}
         <Field
           ref={emailField}
           onFocus={() => onFocus('email')}

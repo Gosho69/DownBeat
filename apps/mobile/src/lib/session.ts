@@ -12,6 +12,7 @@ const KEY = 'session';
 const OPTIONS = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 let session = readSaved();
+let ended = false;
 const listeners = new Set<() => void>();
 
 function readSaved(): Session | null {
@@ -28,12 +29,18 @@ export function getSession(): Session | null {
 
 /**
  * Log in with a session, renew it, or log out with null. The app always goes on with the new one,
- * also if it can't be saved.
+ * also if it can't be saved. `byItself` is for a login that ends without the user asking for it.
  */
-export function setSession(next: Session | null) {
+export function setSession(next: Session | null, byItself = false) {
   session = next;
+  ended = byItself;
   save(next);
   listeners.forEach((listener) => listener());
+}
+
+/** Whether the last login ended by itself, so the login page can say why it is there. */
+export function hasEnded(): boolean {
+  return ended;
 }
 
 /** Saves at once instead of with a promise, so two changes can't be saved in the wrong order. */

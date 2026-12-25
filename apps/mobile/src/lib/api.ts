@@ -102,7 +102,7 @@ async function refresh(expired: Session): Promise<Session | null> {
   });
   if (getSession() !== expired) return null; // logged out while we waited: save nothing
   if (answer.status === 401) {
-    setSession(null); // the refresh token is not valid any more either: log in again
+    setSession(null, true); // the refresh token is not valid any more either: log in again
     return null;
   }
   const session = { ...readTokens(answer), user: expired.user };
