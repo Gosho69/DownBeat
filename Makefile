@@ -10,8 +10,8 @@
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-check-tools: ## Check that uv, pnpm, ffmpeg and redis are installed
-	@for t in uv pnpm ffmpeg redis-server; do \
+check-tools: ## Check that uv, node, pnpm, ffmpeg and redis are installed
+	@for t in uv node pnpm ffmpeg redis-server; do \
 		command -v $$t >/dev/null || { echo "Missing: $$t (see README, Prerequisites)"; exit 1; }; \
 	done
 	@echo "All tools found."
