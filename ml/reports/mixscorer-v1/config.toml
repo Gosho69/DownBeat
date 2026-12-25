@@ -1,0 +1,42 @@
+# MixScorer version 1. For an experiment, copy this file and change one thing.
+
+# The mistakes it learns from, all that mistakes.py can make.
+mistakes = ["phrase", "beats", "tempo", "key", "bass", "vocals", "downbeat"]
+
+# A second model learns only from the mistakes that were heard most in the listening check, to
+# compare it with.
+clearly_heard = ["tempo", "downbeat"]
+
+# The listening check of 25 December 2026, one listener with AirPods: how many pairs of clips had
+# the broken one named right, out of how many. The plan was to leave out every kind under 80 %.
+# That rule was dropped after these answers and before the first test run, because the mixer
+# should avoid all seven. Three pairs of a kind are too few to say much. The labels of phrase are
+# the least certain.
+[listening_check]
+phrase = [3, 10]
+beats = [1, 3]
+tempo = [3, 3]
+key = [0, 3]
+bass = [0, 3]
+vocals = [1, 3]
+downbeat = [2, 3]
+
+# Chosen on the val split (ml/reports/mixscorer-v1/settings.csv). Layers 6 and 9 are the best.
+# The differences between the sizes of network are smaller than chance.
+[input]
+layer = 9                          # of MuQ: 3, 6, 9 or 12
+clips = ["mix", "exit", "entry"]   # the mix, the end of A alone, the start of B alone
+keep_parts = false                 # true: a row for every 5 s of a clip, false: one average
+numbers = ["tempo_gap", "half_double", "vocal_overlap", "length_beats", "length_s", "key_distance", "downbeat_error"]
+
+[model]
+hidden = [512, 256]
+dropout = 0.2
+
+[training]
+learning_rate = 0.001
+weight_decay = 0.01
+batch = 64      # pairs of a good and a broken mix
+epochs = 50     # at most
+patience = 8    # stop after this many epochs without a better result on the val split
+seeds = [0, 1, 2]
