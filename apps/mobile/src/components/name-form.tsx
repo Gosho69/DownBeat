@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { nameProblem } from '@/lib/crates';
 import { space } from '@/lib/theme';
@@ -17,10 +17,14 @@ export function NameForm({ name: before = '', button, problem, onSave }: Props) 
   const [name, setName] = useState(before);
   const [error, setError] = useState(problem);
 
+  const saved = useRef(false); // the sheet needs a moment to close, and a second tap is quick
   function save() {
+    if (saved.current) return;
     const found = problem ?? nameProblem(name);
     setError(found);
-    if (!found) onSave(name.trim());
+    if (found) return;
+    saved.current = true;
+    onSave(name.trim());
   }
 
   return (
