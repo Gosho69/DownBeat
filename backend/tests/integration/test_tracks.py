@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
@@ -99,6 +100,19 @@ def test_uploads_stop_before_the_disk_is_full(api, data_dir, monkeypatch):
     assert stored_files(data_dir) == []
 
 
+def test_an_upload_stops_when_the_disk_fills_up_on_the_way(db, data_dir, monkeypatch):
+    class Request:
+        async def stream(self):
+            yield b"first part"
+            monkeypatch.setattr(tracks, "MIN_FREE_BYTES", 2**60)  # other uploads took the space
+            yield b"second part"
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(tracks.save_upload(Request(), db, user=User(id=1), filename="a.mp3"))
+    assert refused.value.status_code == 507
+    assert stored_files(data_dir) == []
+
+
 def test_a_nul_character_is_refused(api, data_dir):
     client = api("ana")
     assert client.get("/tracks", params={"q": "a\0b"}).status_code == 422
@@ -166,6 +180,26 @@ def test_upload_without_the_database_leaves_no_file(db, data_dir, monkeypatch):
     with pytest.raises(OperationalError):
         tracks.upload_track(db, User(), track)
     assert stored_files(data_dir) == []
+
+
+def test_a_track_that_could_not_be_deleted_keeps_its_file(db, data_dir, redis_down, monkeypatch):
+    """The worker queues it again when it starts, and then it needs the file."""
+    user = User(email="ana@tests.example.com", password_hash="x")
+    db.add(user)
+    db.commit()
+
+    def fail(*args):
+        raise OperationalError("DELETE", None, Exception("down"))
+
+    track = Track(owner_id=user.id, title="One", source="upload", audio_path="uploads/one.mp3")
+    path = data_dir / track.audio_path
+    path.parent.mkdir()
+    path.write_bytes(b"some audio")
+    monkeypatch.setattr(db, "delete", fail)
+    with pytest.raises(OperationalError):
+        tracks.upload_track(db, user, track)
+    assert db.get(Track, track.id).status == "queued"
+    assert stored_files(data_dir) == [path]
 
 
 def test_guests_can_only_log_in(api, data_dir):

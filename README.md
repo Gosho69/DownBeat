@@ -66,6 +66,9 @@ make load-library
 make dev          # starts the API (:8000), worker and web app (:3000)
 ```
 
+Ctrl+C stops everything, but the worker first finishes the song it is analysing, which can take a
+minute. Press Ctrl+C again to stop at once.
+
 - Web app: http://localhost:3000 (create an account, then upload a song)
 - API docs: http://localhost:8000/docs
 

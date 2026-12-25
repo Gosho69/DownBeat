@@ -87,6 +87,21 @@ def test_length_limit_does_not_trust_the_timestamps(tmp_path, monkeypatch):
     assert sizes[0] < 5 * SR * 8  # not the whole minute
 
 
+def test_ctrl_c_does_not_reach_ffmpeg(tmp_path, monkeypatch):
+    """Or a worker that is stopped would mark the song as "not an audio file"."""
+    alone = []
+    run = subprocess.run
+
+    def noted(*args, **kwargs):
+        alone.append(kwargs.get("start_new_session"))
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(audio_module.subprocess, "run", noted)
+    audio_module.write_mp3(np.zeros((SR, 2)), SR, tmp_path / "a.mp3")
+    decode(tmp_path / "a.mp3")
+    assert alone == [True, True]
+
+
 def test_rejects_playlists_that_point_to_other_files(tmp_path):
     write_sine(tmp_path / "someone_else.wav")
     path = tmp_path / "upload.mp3"

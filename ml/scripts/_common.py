@@ -131,7 +131,7 @@ def keep_old_sheet(sheet: Path, rows: list[dict], shown: list[str], answers: lis
     ]
     if lost:
         n = 1
-        while (old := sheet.with_name(f"{sheet.stem}_round{n}.csv")).exists():
+        while (old := sheet.with_name(f"{sheet.stem}_old{n}.csv")).exists():
             n += 1
         shutil.copy(sheet, old)
         print(f"{len(lost)} answered rows are not in the new sheet. The old one is now {old.name}")

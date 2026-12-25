@@ -77,15 +77,29 @@ def test_a_sheet_from_before_the_fit_column_still_loads():
     assert new[0]["rating"] == ""
 
 
-def test_new_pairs_do_not_replace_a_rated_sheet(track, tmp_path, monkeypatch):
-    old = [row(1, rating="4.5")]
-    write(tmp_path / "mix_check.csv", old)
+@pytest.fixture
+def two_songs(track, tmp_path, monkeypatch):
     monkeypatch.setattr(mix_check, "ROOT", tmp_path)
     monkeypatch.setattr(mix_check, "CLIPS", tmp_path / "clips")
     monkeypatch.setattr(mix_check, "MANIFESTS", tmp_path)
     monkeypatch.setattr(mix_check, "SHEET", tmp_path / "mix_check.csv")
     monkeypatch.setattr(mix_check, "analysed_tracks", lambda: {"3": track(), "4": track()})
     monkeypatch.setattr(mix_check, "write_variants", lambda *args: None)
+
+
+def test_new_pairs_do_not_replace_a_rated_sheet(tmp_path, two_songs):
+    old = [row(1, rating="4.5")]
+    write(tmp_path / "mix_check.csv", old)
     mix_check.make_clips(1)
-    assert read_csv(tmp_path / "mix_check_round1.csv") == old
+    assert read_csv(tmp_path / "mix_check_old1.csv") == old
     assert {r["a"] for r in read_csv(tmp_path / "mix_check.csv")} <= {"3", "4"}
+
+
+def test_a_kept_sheet_does_not_start_a_new_round(tmp_path, two_songs):
+    sheet = tmp_path / "mix_check.csv"
+    mix_check.make_clips(1)
+    [made] = read_csv(sheet)
+    write(sheet, [made | {"score": "0.111", "rating": "4"}])  # the mixer has changed since then
+    mix_check.make_clips(1)
+    mix_check.make_clips(1)
+    assert read_csv(sheet) == [made]

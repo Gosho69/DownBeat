@@ -32,9 +32,9 @@ def test_a_sheet_is_kept_only_if_answers_would_be_lost(tmp_path):
     write_csv(sheet, rows)
     keep_old_sheet(sheet, [{"a": "1"}], ["a"], ["rating"])  # only the row without an answer goes
     assert list(tmp_path.iterdir()) == [sheet]
-    write_csv(tmp_path / "mix_check_round1.csv", rows)
+    write_csv(tmp_path / "mix_check_old1.csv", rows)
     keep_old_sheet(sheet, [{"a": "3"}], ["a"], ["rating"])
-    assert read_csv(tmp_path / "mix_check_round2.csv") == rows
+    assert read_csv(tmp_path / "mix_check_old2.csv") == rows
 
 
 def fake_jamendo(request):

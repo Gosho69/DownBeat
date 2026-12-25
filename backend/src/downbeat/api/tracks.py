@@ -60,8 +60,6 @@ async def save_upload(
     audio_path = f"{UPLOADS}/{uuid4().hex}{extension}"
     path = data_path(audio_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(path.parent).free < MIN_FREE_BYTES:
-        raise HTTPException(507, "There is no space left for new songs")
     track = Track(
         owner_id=user.id,
         title=title or Path(filename).stem[:200],
@@ -78,6 +76,9 @@ async def save_upload(
                 size += len(chunk)
                 if size > MAX_BYTES:
                     raise HTTPException(413, f"The file is larger than {MAX_BYTES // 2**20} MB")
+                # Before every part, because other uploads fill the disk at the same time.
+                if shutil.disk_usage(path.parent).free < MIN_FREE_BYTES:
+                    raise HTTPException(507, "There is no space left for new songs")
                 f.write(chunk)
         if size == 0:
             raise HTTPException(400, "The file is empty")
@@ -101,15 +102,18 @@ def upload_track(
         if db.scalar(select(func.count(Track.id)).where(*unfinished)) >= MAX_WAITING:
             raise HTTPException(429, "Wait until one of your other songs is analysed")
         db.add(track)
+        db.flush()  # gives the track its id
+        track_id = track.id
         db.commit()  # before queueing, or the worker could look for a track that isn't there yet
-        try:
-            enqueue_analysis(track.id)
-        except RedisError:  # don't keep a track that will never be analysed
-            db.delete(track)
-            db.commit()
-            raise
     except Exception:  # also when the database is down: nobody could find this file again
         path.unlink(missing_ok=True)
+        raise
+    try:
+        enqueue_analysis(track_id)
+    except RedisError:  # don't keep a track that will never be analysed
+        db.delete(track)
+        db.commit()
+        path.unlink(missing_ok=True)  # last: a track that is still there needs its file
         raise
     return track
 
