@@ -47,6 +47,7 @@ def login(body: LoginIn, response: Response, db: Db) -> TokensOut:
     if count_attempt(attempts_key) > MAX_ATTEMPTS:
         raise HTTPException(429, "Too many attempts, try again in 15 minutes")
     user = db.scalar(select(User).where(User.email == body.email))
+    db.close()  # gives the connection back, because checking the password is slow
     if not verify_password(body.password, user.password_hash if user else None):
         raise HTTPException(401, "Wrong email or password")
     redis.delete(attempts_key)

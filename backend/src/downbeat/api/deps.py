@@ -16,7 +16,7 @@ from downbeat.core.security import read_token
 from downbeat.db.models import Mix, Track, User
 from downbeat.db.session import get_db
 
-# "function": give the connection back before the response is sent. Otherwise 15 people who
+# "function": give the connection back before the response is sent. Otherwise 10 people who
 # listen to a track on a slow network would use up all connections.
 Db = Annotated[Session, Depends(get_db, scope="function")]
 Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]

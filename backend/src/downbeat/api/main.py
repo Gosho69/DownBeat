@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from anyio.to_thread import current_default_thread_limiter
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -12,11 +13,17 @@ from downbeat import __version__
 from downbeat.api import admin, auth, mixes, tracks
 from downbeat.core.security import check_secret
 
+# A request keeps its database connection between its steps, and every step needs a thread. If all
+# threads wait for a connection, the requests that have one can't go on and nothing moves. The
+# default is 40 threads. Waiting threads cost little, so there are more than we get requests.
+THREADS = 1000
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Runs once when the server starts."""
     check_secret()
+    current_default_thread_limiter().total_tokens = THREADS
     yield
 
 

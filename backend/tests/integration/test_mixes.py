@@ -8,7 +8,7 @@ import soundfile as sf
 from fastapi.responses import FileResponse
 
 from downbeat.analysis import AudioError, save
-from downbeat.api import tracks
+from downbeat.api import auth, mixes, tracks
 from downbeat.api.main import app
 from downbeat.api.mixes import read_analysis
 from downbeat.core.files import analysis_path
@@ -199,6 +199,34 @@ def test_sending_audio_does_not_hold_a_database_connection(api, add_track, monke
     monkeypatch.setattr(tracks, "FileResponse", WatchedResponse)
     assert client.get(f"/tracks/{track_id}/audio").status_code == 200
     assert events == ["connection closed", "sending"]
+
+
+def test_slow_work_does_not_hold_a_database_connection(api, add_track, sessions, monkeypatch):
+    client = api("ana")
+    track_id, _ = add_track("One"), add_track("Two")
+    requests, holding = [], []
+
+    def watched_db():
+        with sessions() as session:
+            requests.append(session)
+            yield session
+
+    def watch(module, name):
+        real = getattr(module, name)
+
+        def watched(*args):
+            holding.append((name, requests[-1].in_transaction()))
+            return real(*args)
+
+        monkeypatch.setattr(module, name, watched)
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, watched_db)
+    watch(auth, "verify_password")
+    watch(mixes, "song_fit")
+    account = {"email": "ana@tests.example.com", "password": "correct horse"}
+    assert client.post("/auth/login", json=account).status_code == 200
+    assert len(client.get(f"/tracks/{track_id}/matches").json()) == 1
+    assert holding == [("verify_password", False), ("song_fit", False)]
 
 
 def test_guests_cannot_mix(api):
