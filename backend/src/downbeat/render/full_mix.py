@@ -59,10 +59,7 @@ def check_plans(tracks: list[Analysis], plans: list[MixPlan]) -> None:
         fits_b = plan.entry_bar + b_bars < len(b.bars)
         for track, fits in ((a, fits_a), (b, fits_b)):
             if not fits:
-                raise MixError(
-                    f"{track.file}: analysed again since its mixes were made. "
-                    "Remove the song and add it again."
-                )
+                raise MixError(f"{track.file}: analysed again since its mixes were made")
     for i, (before, after) in enumerate(pairwise(plans), 1):
         song = tracks[i]
         first = window_end(tracks[i - 1], song, before, SR, WINDOW_BARS)
@@ -91,11 +88,15 @@ def full_mix(
         starts.append((length + zero) / SR + first_heard(plan) * 60 / a.bpm)
         position = window_end(a, b, plan, SR, WINDOW_BARS)
         song = next_song
-        if plan.b_rate != 1:
+        over = position - len(song.samples)
+        if over > 0:  # a short last song can end inside the window
+            window = window[: len(window) - round(over / plan.b_rate)]
+            window[-EDGE:] *= np.linspace(1, 0, EDGE)[:, None]
+        elif plan.b_rate != 1:
             # The window ends on a bar line of B, and so does the last bar before the next one.
             bar = plan.entry_bar + round((plan.length_bars + WINDOW_BARS) * plan.b_beats_per_beat)
             is_last = i == len(plans) - 1
-            last_bar = len(b.bars) if is_last else plans[i + 1].exit_bar - WINDOW_BARS
+            last_bar = len(b.bars) - 1 if is_last else plans[i + 1].exit_bar - WINDOW_BARS
             lines = [position, *(round(t * SR) for t in b.bars[bar + 1 : last_bar])]
             split = len(window) - round(MARGIN_S * SR)
             yield window[:split]
@@ -116,11 +117,15 @@ def first_heard(plan: MixPlan) -> float:
 
 def play_alone(song: Audio, first: int, stop: int, gain: float) -> Iterator[np.ndarray]:
     """The song from sample `first` to `stop`, only louder or softer."""
-    end = len(song.samples)
     for start in range(first, stop, PIECE):
-        n = min(PIECE, stop - start)
-        edges = np.interp(np.arange(start, start + n), [0, EDGE, end - EDGE, end], [0, 1, 1, 0])
-        yield cut_out(song.samples, start, n) * gain * edges[:, None]
+        yield cut_song(song, start, min(PIECE, stop - start)) * gain
+
+
+def cut_song(song: Audio, first: int, n: int) -> np.ndarray:
+    """n samples of the song, with a short fade at its very start and end."""
+    end = len(song.samples)
+    edges = np.interp(np.arange(first, first + n), [0, EDGE, end - EDGE, end], [0, 1, 1, 0])
+    return cut_out(song.samples, first, n) * edges[:, None]
 
 
 def return_to_own_tempo(
@@ -133,10 +138,11 @@ def return_to_own_tempo(
     """
     margin = round(MARGIN_S * SR)
     steps = len(lines) - 1
-    stop = lines[-1] + margin  # a little at its own tempo, for the last join
+    # A little at its own tempo for the last join, but not past the end of the song.
+    stop = min(lines[-1] + margin, len(song.samples))
     for n, (first, last) in enumerate(pairwise([*lines, stop]), 1):
         step_rate = rate + (1 - rate) * n / (steps + 1)
-        part = cut_out(song.samples, first - margin, last - first + 2 * margin)
+        part = cut_song(song, first - margin, last - first + 2 * margin)
         if n <= steps:
             part = change_tempo(part, SR, step_rate)
         else:

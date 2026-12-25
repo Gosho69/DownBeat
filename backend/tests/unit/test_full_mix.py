@@ -149,6 +149,25 @@ def test_a_last_song_without_bars_to_return_in_still_plays_to_its_end(track, son
     assert len(mix) == pytest.approx((28 + 16 + 4) * 2 * SR, abs=0.6 * SR)
 
 
+@pytest.mark.parametrize("bars", [16, 17, 18, 20])
+def test_a_short_last_song_ends_without_a_click(track, songs, bars):
+    """The window ends at bar 16. The audio stops 0.2 s after the last bar line begins."""
+    pytest.importorskip("python_stretch")
+    a, b = track(song=SONG, file="a"), track(116.0, song=(("verse", bars),), file="b")
+    end = b.bars[-1] + 0.2
+    wave = 0.3 * np.sin(2 * np.pi * 220 * np.arange(round(end * SR)) / SR)
+    songs.update(a=noise(a) * 0, b=np.stack([wave, wave], axis=1).astype(np.float32))
+    mix, _ = render([a, b], [plan_for("bass_swap", length=8, rate=120 / 116)])
+    after = mix[(28 + 8 + 1) * 2 * SR :, 0]
+    assert np.abs(np.diff(after, append=0)).max() < 1.1 * 0.3 * 2 * np.pi * 220 / SR
+    assert np.abs(after[-SR // 20 : -SR // 50]).max() > 0.2  # sound until the end, no silence
+    in_window = (12 * 4 * 60 / 116) / (120 / 116)  # 12 bars of B at A's tempo
+    left = end - 16 * 4 * 60 / 116
+    if left < 0:  # it stops inside the window, where it plays faster
+        left /= 120 / 116
+    assert len(mix) / SR == pytest.approx(28 * 2 + in_window + left, abs=0.03 * max(left, 1))
+
+
 def test_a_join_moves_to_where_the_waves_agree():
     t = np.arange(SR) / SR
     before, after = (
@@ -242,7 +261,7 @@ def test_a_song_that_drifts_can_have_no_room_although_its_bars_fit(track):
 )  # fmt: skip
 def test_plans_from_an_older_analysis_are_refused(track, changes, file):
     tracks = [track(song=SONG, file="a"), track(song=SONG, file="b")]
-    message = f"^{file}: analysed again since its mixes were made. Remove the song and add it"
+    message = f"^{file}: analysed again since its mixes were made$"
     with pytest.raises(MixError, match=message):
         write_full_mix(tracks, [plan_for("short_blend", **changes)], Path("never.mp3"))
 
