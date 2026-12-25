@@ -316,3 +316,73 @@ def test_b_should_be_past_its_intro_when_a_is_gone(track):
     switch_intro, switch_verse = Candidate("cut", 80, 8, 0), Candidate("cut", 80, 16, 0)
     intro, verse = (reason(track(), b, c, "sections").score for c in (switch_intro, switch_verse))
     assert intro < verse - 0.1
+
+
+def with_levels(track, song, low=(), drums=(), **changes):
+    """A track at -20 dB, with other levels in some bars: (first bar, end bar, dB)."""
+    levels = [[-20.0, -20.0, -20.0, -90.0, -20.0] for _ in range(sum(n for _, n in song))]
+    for column, parts in ((0, low), (4, drums)):
+        for first, end, db in parts:
+            for bar in range(first, end):
+                levels[bar][column] = db
+    return track(song=song, bar_levels=levels, **changes)
+
+
+def test_a_blend_that_ends_where_the_bass_of_b_drops_out_loses(track):
+    song = [("intro", 12), ("verse", 8), ("break", 16), ("chorus", 60)]
+    b = with_levels(track, song, low=[(12, 20, -24.0), (20, 28, -45.5)])
+    early, late = Candidate("filter_sweep", 80, 12, 8), Candidate("eq_blend", 80, 20, 16)
+    energy = reason(track(), b, early, "energy")
+    assert energy.score == 0
+    assert energy.text == "B has much less bass than usual right after the mix."
+    assert reason(track(), b, late, "energy").score > 0.9
+    tempo = match_tempo(track(), b)
+    assert (
+        score_candidate(track(), b, late, tempo)[0] > score_candidate(track(), b, early, tempo)[0]
+    )
+    first = build_variants(track(), b)[0]
+    assert first.entry_bar + first.length_bars != 20
+
+
+def test_a_blend_that_ends_where_bass_and_drums_of_b_drop_out_loses(track):
+    song = [("intro", 32), ("chorus", 8), ("break", 8), ("chorus", 72)]
+    b = with_levels(track, song, low=[(40, 48, -35.0)], drums=[(40, 48, -65.0)])
+    blend = Candidate("short_blend", 80, 32, 8)
+    energy = reason(track(), b, blend, "energy")
+    assert energy.score == 0
+    assert energy.text == "B has much less bass and drums than usual right after the mix."
+    first = build_variants(track(), b)[0]
+    assert first.entry_bar + first.length_bars != 40
+
+
+def test_short_breaks_and_softer_parts_keep_their_score(track):
+    cut, song = Candidate("cut", 80, 16, 0), [("intro", 16), ("chorus", 80)]
+    fill = with_levels(track, song, low=[(16, 19, -80.0)], drums=[(16, 19, -80.0)])
+    softer = with_levels(track, song, low=[(16, 24, -29.0)], drums=[(16, 24, -29.0)])
+    for b in (fill, softer):
+        assert "much less" not in reason(track(), b, cut, "energy").text
+
+
+def test_b_may_start_from_its_own_beginning_without_bass_or_drums(track):
+    b = with_levels(track, [("intro", 16), ("verse", 80)], low=[(0, 16, -40.0)],
+                    drums=[(0, 16, -55.0)], bpm=120)  # fmt: skip
+    for levels in b.bar_levels[1:]:
+        levels[3] = -20.0  # B sings, so every later start cuts into a line
+    assert reason(track(100), b, Candidate("cut", 80, 0, 0), "energy").score > 0.8
+    assert reason(track(100), b, Candidate("cut", 80, 8, 0), "energy").score < 0.3
+    assert build_variants(track(100), b)[0].entry_bar == 0
+
+
+@pytest.mark.parametrize("shift", [0.0, -30.0])
+def test_songs_without_bass_or_drums_are_not_punished_for_it(track, shift):
+    # What is left in those two columns moves by 40 dB, but nobody hears it.
+    bare = []
+    for bar in range(96):
+        faint = -50.0 if bar // 8 % 2 else -90.0
+        bare.append([faint + shift, -20.0 + shift, -20.0 + shift, -90.0, faint + shift])
+    b = track(bar_levels=bare)
+    plans = build_variants(track(level=-20.0 + shift), b)
+    assert len(plans) == 5
+    assert not any("much less" in r.text for p in plans for r in p.reasons)
+    in_the_faint_part = Candidate("cut", 80, 16, 0)
+    assert reason(track(level=-20.0 + shift), b, in_the_faint_part, "energy").score > 0.8
