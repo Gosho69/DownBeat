@@ -456,7 +456,9 @@ describe('crates', () => {
     mockId = 'a';
     await render(<CratePage />);
     await press('Remove Song 2');
+    await press('Remove Song 3'); // the second tap of a double tap
     expect(crates()).toEqual([['a', [1, 3]]]);
+    await pause();
     await press('Undo');
     expect(crates()).toEqual([['a', [1, 3, 2]]]); // a song is always added at the end
     await fireEvent(button('Song 3'), 'accessibilityAction', {
@@ -479,6 +481,8 @@ describe('crates', () => {
     await render(<Crates />);
     await press('Undo');
     expect(crates()).toEqual([['a', [2, 1]]]);
+    // A late request to delete the old crate must not hit this one.
+    expect(getLibrary().state.crates[0].id).not.toBe('a');
   });
 
   test('a song plays only after a tap, and opening it does not start it', async () => {

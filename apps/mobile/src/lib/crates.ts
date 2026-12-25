@@ -34,10 +34,7 @@ export function roomProblem(crate: Crate, more: number): string | undefined {
     : `${crate.name} only has room for ${countTracks(room)}.`;
 }
 
-/**
- * Bring back a deleted crate with its songs in the same order. It keeps its id, so this is right
- * whether the server has deleted it already or not.
- */
+/** Bring back a deleted crate with its songs in the same order. */
 export function restoreCrate({ id: crateId, name, tracks }: Crate): Action[] {
   return [
     { type: 'saveCrate', crateId, name },

@@ -23,6 +23,7 @@ import { useKeepReady } from '@/lib/keep-ready';
 import { useMedia } from '@/lib/media';
 import { usePlayer } from '@/lib/player';
 import { act, getLibrary, useLibrary } from '@/lib/sync';
+import { useTapPause } from '@/lib/tap-pause';
 import { colors, space } from '@/lib/theme';
 
 const STEP = 10; // rows, so that not every row that scrolls by starts new downloads
@@ -41,6 +42,7 @@ export default function CratePage() {
   const [renaming, setRenaming] = useState(false);
   const [toast, setToast] = useState<ToastContent | null>(null);
   const [first, setFirst] = useState(0); // the row at the top, in steps
+  const tooSoon = useTapPause();
 
   const track = tracks.find((other) => other.id === chosen?.id);
   // Removed, perhaps by a sync. If it comes back, it must not play or open by itself.
@@ -86,6 +88,7 @@ export default function CratePage() {
   }
 
   function remove(removed: Track) {
+    if (tooSoon()) return; // the next song is already where the first tap was
     if (!act({ type: 'removeFromCrate', crateId: id, trackId: removed.id })) return;
     setToast({
       text: `Removed ${removed.title}`,
