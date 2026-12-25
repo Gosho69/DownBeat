@@ -41,6 +41,16 @@ def test_mix_uses_saved_analyses(track, tmp_path, run, capsys):
     assert "Good match." in out
 
 
+def test_mix_passes_the_device_to_mixscorer(track, tmp_path, run, monkeypatch):
+    devices = []
+    monkeypatch.setattr(
+        "downbeat.cli.pick_by_sound", lambda a, b, plans, device: devices.append(device) or plans
+    )
+    a, b = (saved_track(track, tmp_path, name, 24) for name in "ab")
+    run(a, b, "--device", "cpu")
+    assert devices == ["cpu"]
+
+
 def test_a_saved_analysis_is_found_for_a_name_with_brackets(track, tmp_path, run):
     path = saved_track(track, tmp_path, "Song [Extended Mix]", 24)
     assert saved_analysis(path).file == str(path)

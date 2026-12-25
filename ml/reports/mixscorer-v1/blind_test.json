@@ -1,0 +1,11 @@
+{
+ "model": 1,
+ "rules": 7,
+ "equal": 12,
+ "p": 0.07,
+ "places": {
+  "same": 15,
+  "different": 20,
+  "no_other_place": 6
+ }
+}

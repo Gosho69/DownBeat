@@ -1,6 +1,7 @@
 """Lets MixScorer choose where the five mixes start, by listening to them.
 
-This is off until a listening test shows that it helps: set USE_MIXSCORER=true in .env.
+This is off, because a listening test did not show that it helps (see the README). To turn it on,
+set USE_MIXSCORER=true in .env.
 
 The rules choose the five mixes: which techniques and lengths, and roughly where. For each one we
 render up to three more mixes with the same moves on the mixer that start somewhere else. The
@@ -50,7 +51,20 @@ def load_scorer(path: Path):
     return load_model(path)
 
 
-def pick_by_sound(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[MixPlan]:
+def warm_up() -> None:
+    """Load the models before the first mix. MuQ is 1.3 GB, and a mix may not wait for that long."""
+    if not settings.use_mixscorer or not model_path().exists():
+        return
+    try:
+        load_scorer(model_path())
+        load_muq(default_device())
+    except Exception:  # the worker can still make mixes with the rules
+        log.exception("MixScorer can't be loaded")
+
+
+def pick_by_sound(
+    a: Analysis, b: Analysis, plans: list[MixPlan], device: str | None = None
+) -> list[MixPlan]:
     """The same number of plans, some of them moved to where MixScorer likes them better.
 
     If it is off or has no model file, or if anything goes wrong with it, the rules' plans stay.
@@ -63,7 +77,7 @@ def pick_by_sound(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[MixPla
     if not all(plan.beats_match for plan in plans):
         return plans
     try:
-        return compare_places(a, b, plans)
+        return compare_places(a, b, plans, device)
     except JobTimeoutException:  # the worker stops the whole mix, not only this step
         raise
     except Exception:  # a mix without the model is better than no mix
@@ -71,11 +85,14 @@ def pick_by_sound(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[MixPla
         return plans
 
 
-def compare_places(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[MixPlan]:
+def compare_places(
+    a: Analysis, b: Analysis, plans: list[MixPlan], device: str | None = None
+) -> list[MixPlan]:
     groups = [[copy.copy(plan), *similar_plans(a, b, plan)] for plan in plans]
     # Two of the five can have the same moves, so the same mix can be in two groups.
     different = {key(plan): plan for group in groups for plan in group}
-    scores = dict(zip(different, sound_scores(a, b, list(different.values())), strict=True))
+    points = sound_scores(a, b, list(different.values()), device)
+    scores = dict(zip(different, points, strict=True))
     return choose(a, b, groups, scores)
 
 
@@ -84,14 +101,17 @@ def key(plan: MixPlan) -> tuple:
     return plan.technique, plan.length_bars, plan.lead_bars, plan.exit_bar, plan.entry_bar
 
 
-def sound_scores(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[float]:
+def sound_scores(
+    a: Analysis, b: Analysis, plans: list[MixPlan], device: str | None = None
+) -> list[float]:
     """MixScorer's score of every plan. Only good for comparing plans with the same moves."""
     import torch
 
     from downbeat.scorer.model import input_row
 
     model, config = load_scorer(model_path())
-    load_muq(default_device())  # first, so a missing MuQ shows before the slow part
+    device = device or default_device()
+    load_muq(device)  # first, so a missing MuQ shows before the slow part
     audio_a, audio_b = decode(a.file), decode(b.file)
     mixes = {
         i: mix_clip(render_transition(audio_a, audio_b, a, b, plan), audio_a.sr, a, plan)
@@ -99,7 +119,7 @@ def sound_scores(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[float]:
     }
     exits = {plan.exit_bar: exit_clip(audio_a, a, plan.exit_bar) for plan in plans}
     entries = {plan.entry_bar: entry_clip(audio_b, b, plan.entry_bar) for plan in plans}
-    mixes, exits, entries = (embed_all(clips) for clips in (mixes, exits, entries))
+    mixes, exits, entries = (embed_all(clips, device) for clips in (mixes, exits, entries))
     rows = []
     for i, plan in enumerate(plans):
         clips = {"mix": mixes[i], "exit": exits[plan.exit_bar], "entry": entries[plan.entry_bar]}
@@ -108,12 +128,12 @@ def sound_scores(a: Analysis, b: Analysis, plans: list[MixPlan]) -> list[float]:
         return model(torch.from_numpy(np.stack(rows))).tolist()
 
 
-def embed_all(clips: dict[int, np.ndarray]) -> dict[int, np.ndarray]:
+def embed_all(clips: dict[int, np.ndarray], device: str) -> dict[int, np.ndarray]:
     names = list(clips)
     found = {}
     for i in range(0, len(names), BATCH):
         batch = names[i : i + BATCH]
-        found |= zip(batch, embed(np.stack([clips[name] for name in batch])), strict=True)
+        found |= zip(batch, embed(np.stack([clips[name] for name in batch]), device), strict=True)
     return found
 
 
