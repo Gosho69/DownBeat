@@ -18,7 +18,7 @@ def jamendo(tmp_path, data_dir, monkeypatch):
     rows = []
     for i in ("1", "2", "3"):
         file = f"data/audio/library-test/{i}.mp3"
-        rows.append({"jamendo_id": i, "name": f"Song {i}", "artist_name": "Someone",
+        rows.append({"jamendo_id": i, "name": f"Song {i}", "artist_name": "Fox &amp; Mew",
                      "genre_group": "pop", "licence_url": "by", "file": file})  # fmt: skip
         for path in (tmp_path / file, tmp_path / "previews" / f"{i}.mp3"):
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def library(db):
 def test_analysed_tracks_become_library_tracks(jamendo, db):
     assert load_library.load_library(db) == (2, 1)
     first, second = library(db)
-    assert (first.title, first.artist, first.genre) == ("Song 1", "Someone", "pop")
+    assert (first.title, first.artist, first.genre) == ("Song 1", "Fox & Mew", "pop")
     assert (first.owner_id, first.status, first.license) == (None, "ready", "by")
     assert load(analysis_path(first.id)).bpm == 100
     assert preview_path(second.id).read_bytes() == b"sound"
