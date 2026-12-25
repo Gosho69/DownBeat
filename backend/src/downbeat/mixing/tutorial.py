@@ -20,6 +20,7 @@ MOVES = {  # (control, value it moves to)
     ("filter", HALF_FILTER): "turn CFX on {deck} right to about 3 o'clock",
     ("echo", 1): "press ON/OFF in the BEAT FX section",
 }
+SMALLEST_RANGE = 0.06  # TEMPO can be set to reach only 6% up and down
 
 
 def clock(seconds: float) -> str:
@@ -48,8 +49,8 @@ def when(ramp: Ramp, lead: bool = False) -> str:
     return f"Slowly over bars {first + 1:g} to {last:g}"
 
 
-def join(moves: list[str]) -> str:
-    return moves[0] if len(moves) == 1 else f"{', '.join(moves[:-1])} and {moves[-1]}"
+def join(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
 def place(track: Analysis, bar: int) -> str:
@@ -68,6 +69,11 @@ def write_tutorial(a: Analysis, b: Analysis, plan: MixPlan) -> list[str]:
         steps.append(
             f"Turn on Master Tempo for deck 2, so its key stays the same. Move TEMPO to"
             f" {change:+.1%}, so B plays at {b.bpm * plan.b_rate:.1f} BPM."
+        )
+    if abs(change) > SMALLEST_RANGE:
+        steps[-1] += (
+            " If the slider doesn't go that far, hold SHIFT and press BEAT SYNC on deck 2"
+            " to choose a wider range."
         )
     steps.append(f"Set the cue point of deck 2 to {place(b, plan.entry_bar - plan.lead_bars)}.")
 

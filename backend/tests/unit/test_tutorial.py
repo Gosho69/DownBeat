@@ -31,6 +31,13 @@ def test_bass_swap(track):
     ]
 
 
+def test_a_large_tempo_change_may_need_a_wider_range(track):
+    wider = "hold SHIFT and press BEAT SYNC on deck 2 to choose a wider range."
+    assert steps(track(128), track(120), "bass_swap", 16, rate=128 / 120)[1].endswith(wider)
+    assert steps(track(120), track(128), "bass_swap", 16, rate=120 / 128)[1].endswith(wider)
+    assert "wider" not in steps(track(128), track(122), "bass_swap", 16, rate=128 / 122)[1]
+
+
 def test_echo_out_starts_before_the_mix(track):
     text = steps(track(100), track(128), "echo_out", 0)
     assert text[1] == "Leave TEMPO on deck 2 at 0, so B plays at 128.0 BPM."
