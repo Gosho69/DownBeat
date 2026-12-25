@@ -31,6 +31,7 @@ from _common import (
     read_csv,
     safe_name,
     write_csv,
+    write_text,
 )
 
 SEARCH = "https://archive.org/advancedsearch.php"
@@ -61,8 +62,7 @@ def cached_json(http, key: str, url: str, params: dict | None = None) -> dict:
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     data = get_json(http, url, params)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data), encoding="utf-8")
+    write_text(path, json.dumps(data))
     time.sleep(0.3)
     return data
 
@@ -201,9 +201,12 @@ def main() -> None:
                 **(match or {}),
                 "file": "",
             }
-            if ok and args.download:
+            if ok:
                 dest = track_path(e["mix_number"], e["position"], match["ia_title"])
-                download(http, FILE.format(match["ia_identifier"], quote(match["ia_file"])), dest)
+                if args.download:
+                    url = FILE.format(match["ia_identifier"], quote(match["ia_file"]))
+                    download(http, url, dest)
+                # Also without --download: the other scripts find the audio by this column.
                 row["file"] = str(dest.relative_to(DATA.parent))
             rows.append(row)
             where = f"{e['mix_number']:>3}/{e['position']:>2}"

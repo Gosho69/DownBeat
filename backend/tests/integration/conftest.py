@@ -116,6 +116,7 @@ def redis_down(monkeypatch):
 
     monkeypatch.setattr("downbeat.api.tracks.enqueue_analysis", fail)
     monkeypatch.setattr("downbeat.api.mixes.enqueue_mix", fail)
+    monkeypatch.setattr("downbeat.api.admin.enqueue_analysis", fail)
 
 
 def email(name: str) -> str:

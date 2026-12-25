@@ -7,10 +7,10 @@ mix-to-track subsequence alignment"):
      independent of the DJ's tempo change.
   3. For each track, run subsequence DTW against the whole mix. Try all 12 key shifts of the
      chroma (DJs sometimes use key lock or pitch) and keep the cheapest.
-  4. Match rate = share of diagonal steps in the path. Below 0.4 the match is not trusted.
-  5. The part of the path where the track plays straight for 32+ beats tells where the track
-     is in the mix. Where track A's part ends after track B's begins, that overlap is the
-     transition. Cue-out of A and cue-in of B come from the same path.
+  4. The part of the path where the track plays straight for 32+ beats tells where the track
+     is in the mix. If under 60 % of the steps in it are straight, the match is not trusted.
+  5. Where track A's part ends after track B's begins, that overlap is the transition. Cue-out
+     of A and cue-in of B come from the same path.
 
 Outputs:
     data/mixotic/align/<mix>.json             per-track alignment (gitignored)
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import librosa
 import numpy as np
-from _common import DATA, MANIFESTS, ROOT, parse_range, read_csv, write_csv
+from _common import DATA, MANIFESTS, ROOT, parse_range, read_csv, write_csv, write_text
 
 SR = 22050
 HOP = 512
@@ -41,7 +41,7 @@ FIELDS = [
 ]  # fmt: skip
 
 
-def beats_of(y: np.ndarray, path: Path, tracker: str, device: str) -> np.ndarray:
+def beats_of(y: np.ndarray, tracker: str, device: str) -> np.ndarray:
     """Beat times in seconds."""
     if tracker == "beat_this":
         from beat_this.inference import Audio2Beats
@@ -78,7 +78,7 @@ def fix_octave(beats: np.ndarray, ref_ibi: float | None) -> np.ndarray:
 
 def features(path: Path, tracker: str, device: str, ref_ibi: float | None = None) -> Features:
     y, _ = librosa.load(path, sr=SR, mono=True)
-    beats = fix_octave(beats_of(y, path, tracker, device), ref_ibi)
+    beats = fix_octave(beats_of(y, tracker, device), ref_ibi)
     frames = librosa.time_to_frames(beats, sr=SR, hop_length=HOP)
     chroma = librosa.feature.chroma_cqt(y=y, sr=SR, hop_length=HOP)
     mfcc = librosa.feature.mfcc(y=y, sr=SR, hop_length=HOP, n_mfcc=20)[1:]
@@ -234,7 +234,7 @@ def longest_in_order(rows: list[TrackAlignment]) -> dict[int, TrackAlignment]:
     return {r.position: r for r in top}
 
 
-def transitions(mix_id: str, tracks: list[TrackAlignment], mix: Features) -> list[dict]:
+def transitions(mix_id: str, tracks: list[TrackAlignment]) -> list[dict]:
     rows = []
     for a, b in zip(tracks, tracks[1:], strict=False):
         trusted = trusted_track(a) and trusted_track(b)
@@ -313,9 +313,8 @@ def align(mix_id: str, mix_path: Path, track_paths: list[tuple[int, Path]], args
         print(f"  {r.position:>2} played {r.played_rate:.2f} {flag:3s} key {r.key_shift:+d} "
               f"in {r.mix_in_s:7.1f}s out {r.mix_out_s:7.1f}s  {name}")  # fmt: skip
     out = DATA / "mixotic" / "align" / f"{mix_id}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps([asdict(r) for r in results], indent=1), encoding="utf-8")
-    return transitions(mix_id, results, mix)
+    write_text(out, json.dumps([asdict(r) for r in results], indent=1))
+    return transitions(mix_id, results)
 
 
 def mixotic_inputs(numbers: list[int]):
@@ -352,7 +351,7 @@ def main() -> None:
         tracks = list(enumerate(args.tracks or [], 1))
         rows = align(args.mix_file.stem, args.mix_file, tracks, args)
         out = DATA / "align_custom.csv"
-        write_csv(out, rows)
+        write_csv(out, rows, FIELDS)
         print(f"Saved {out}")
         return
     if not args.mixes:

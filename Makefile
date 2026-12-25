@@ -73,8 +73,8 @@ format: ## Auto-format Python and TypeScript
 # Training data. Audio goes to data/ (gitignored), manifests to ml/data/manifests/.
 PILOT ?= 1-10
 
-data-jamendo: ## Download CC tracks from Jamendo, 80 per genre group (needs JAMENDO_CLIENT_ID)
-	cd backend && uv run python ../ml/scripts/jamendo_download.py --per-group 80
+data-jamendo: ## Download the CC tracks of the Jamendo manifest (needs JAMENDO_CLIENT_ID)
+	cd backend && uv run python ../ml/scripts/jamendo_download.py
 
 data-splits: ## Assign Jamendo tracks to train/val/test by artist (70/15/15)
 	cd backend && uv run python ../ml/scripts/make_splits.py
@@ -82,8 +82,8 @@ data-splits: ## Assign Jamendo tracks to train/val/test by artist (70/15/15)
 mixotic-survey: ## Survey the Mixotic mixes and download the pilot mixes (PILOT=1-10)
 	cd backend && uv run python ../ml/scripts/mixotic_survey.py --download $(PILOT)
 
-mixotic-sources: ## Find and download the pilot mixes' source tracks on archive.org
-	cd backend && uv run python ../ml/scripts/mixotic_find_sources.py --mixes $(PILOT) --download
+mixotic-sources: ## Download the source tracks of the pilot mixes that were found on archive.org
+	cd backend && uv run python ../ml/scripts/mixotic_find_sources.py --mixes $(PILOT) --download-only
 
 pilot-align: ## Align the pilot mixes to their tracks and cut transitions
 	cd backend && uv run python ../ml/scripts/align_mix.py --mixes $(PILOT)

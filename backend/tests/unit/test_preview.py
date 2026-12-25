@@ -46,3 +46,12 @@ def test_the_file_is_30_seconds_with_a_fade(tmp_path):
     assert level[: SR // 50].max() < 0.1
     assert 0.9 < level[SR : 2 * SR].max() <= 1.05  # turned up, but not clipped
     assert [p.name for p in path.parent.iterdir()] == ["preview.mp3"]
+
+
+def test_a_first_bar_just_before_the_audio_starts_at_the_beginning(tmp_path):
+    bars = np.arange(17) * 2.0 - 0.003  # the fitted grid can start a few ms before the file
+    start = preview_start([section("verse", 0, 34)], QUIET[:17], bars, 34.0)
+    assert start < 0
+    path = tmp_path / "preview.mp3"
+    write_preview(np.full((34 * SR, 2), 0.1, np.float32), SR, start, None, path)
+    assert decode(path).duration == pytest.approx(PREVIEW_S, abs=0.1)

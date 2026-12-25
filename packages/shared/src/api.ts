@@ -325,7 +325,7 @@ export interface paths {
     };
     /**
      * Health
-     * @description Liveness check used by the web and mobile apps and by CI.
+     * @description Says that the server is running. It does not check the database or Redis.
      */
     get: operations['health_health_get'];
     put?: never;

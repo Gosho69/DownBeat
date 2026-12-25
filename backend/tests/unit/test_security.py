@@ -38,5 +38,5 @@ def test_forged_tokens():
     claims = {"sub": "7", "type": "access", "exp": 9999999999}
     other_secret = jwt.encode(claims, "some other secret that is long too", algorithm="HS256")
     unsigned = jwt.encode(claims, None, algorithm="none")
-    for token in [other_secret, unsigned, "nonsense"]:
+    for token in [other_secret, unsigned, "nonsense", "\ud800"]:
         assert security.read_token(token, "access") is None

@@ -35,7 +35,8 @@ export function TrackPage({ id }: { id: number }) {
 }
 
 function LoadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
-  if (error instanceof ApiError && error.status === 404) {
+  // 422: the address has something else than a number, like /tracks/abc.
+  if (error instanceof ApiError && [404, 422].includes(error.status)) {
     return <h1 className="font-display text-display font-extrabold">This song does not exist</h1>;
   }
   return <ErrorNote message={error.message} onRetry={onRetry} />;
@@ -62,7 +63,7 @@ function Content({ track }: { track: Track }) {
         ) : (
           <div className="rounded-lg border border-card-edge bg-paper p-5 text-title shadow-card">
             <TrackStatus status={track.status} />
-            <p className="mt-2 text-muted">
+            <p className="mt-2 break-words text-muted">
               {track.status === 'failed'
                 ? `${asSentence(track.error ?? 'The analysis failed')} Upload it again to have another try.`
                 : 'The song opens here as soon as it is analysed.'}

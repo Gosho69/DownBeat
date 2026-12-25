@@ -1,6 +1,7 @@
 """Upload, list and read tracks."""
 
 import json
+import shutil
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
@@ -8,7 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from redis.exceptions import RedisError
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from downbeat.analysis.audio import MAX_BYTES
 from downbeat.api.deps import CurrentUser, Db, VisibleTrack, existing
@@ -20,6 +21,9 @@ from downbeat.worker.queue import enqueue_analysis
 router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 EXTENSIONS = {".mp3", ".wav", ".flac", ".aiff", ".aif", ".m4a", ".aac", ".ogg"}
+
+MAX_WAITING = 20  # per user, because one worker analyses the tracks of everyone
+MIN_FREE_BYTES = 2 * 2**30  # the database, Redis and the mixes need some of the disk too
 
 NO_NUL = r"^[^\x00]*$"  # Postgres can't store this character in a text
 
@@ -72,6 +76,9 @@ async def save_upload(
                 size += len(chunk)
                 if size > MAX_BYTES:
                     raise HTTPException(413, f"The file is larger than {MAX_BYTES // 2**20} MB")
+                # Before every part, because other uploads fill the disk at the same time.
+                if shutil.disk_usage(path.parent).free < MIN_FREE_BYTES:
+                    raise HTTPException(507, "There is no space left for new songs")
                 f.write(chunk)
         if size == 0:
             raise HTTPException(400, "The file is empty")
@@ -81,17 +88,32 @@ async def save_upload(
     return track
 
 
-@router.post("", status_code=202, openapi_extra=RAW_BODY)
-def upload_track(db: Db, track: Annotated[Track, Depends(save_upload)]) -> TrackOut:
+# save_upload has its own lower limit, with a message that says how large a file may be.
+@router.post("", status_code=202, openapi_extra=RAW_BODY, max_body_size=2 * MAX_BYTES)
+def upload_track(
+    db: Db, user: CurrentUser, track: Annotated[Track, Depends(save_upload)]
+) -> TrackOut:
     """Store an uploaded file and queue its analysis. Poll GET /tracks/{id} for the status."""
-    db.add(track)
-    db.commit()  # before queueing, or the worker could look for a track that isn't there yet
+    path = data_path(track.audio_path)
     try:
-        enqueue_analysis(track.id)
+        # Locks the user's row until the commit, so parallel requests are counted one by one.
+        db.refresh(user, with_for_update=True)
+        unfinished = Track.owner_id == user.id, Track.status.in_(("queued", "analysing"))
+        if db.scalar(select(func.count(Track.id)).where(*unfinished)) >= MAX_WAITING:
+            raise HTTPException(429, "Wait until one of your other songs is analysed")
+        db.add(track)
+        db.flush()  # gives the track its id
+        track_id = track.id
+        db.commit()  # before queueing, or the worker could look for a track that isn't there yet
+    except Exception:  # also when the database is down: nobody could find this file again
+        path.unlink(missing_ok=True)
+        raise
+    try:
+        enqueue_analysis(track_id)
     except RedisError:  # don't keep a track that will never be analysed
         db.delete(track)
         db.commit()
-        data_path(track.audio_path).unlink(missing_ok=True)
+        path.unlink(missing_ok=True)  # last: a track that is still there needs its file
         raise
     return track
 
@@ -145,7 +167,6 @@ def get_audio(track: VisibleTrack) -> FileResponse:
 @router.get("/{track_id}/preview", response_class=FileResponse)
 def get_preview(track: VisibleTrack) -> FileResponse:
     """30 seconds from the best part of the track."""
-    path = preview_path(track.id)
-    if track.status != "ready" or not path.exists():
+    if track.status != "ready":
         raise HTTPException(409, "This track has no preview yet")
-    return FileResponse(path)
+    return FileResponse(existing(preview_path(track.id)))

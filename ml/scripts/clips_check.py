@@ -18,7 +18,7 @@ import random
 import shutil
 from collections import Counter
 
-from _common import DATA, MANIFESTS, ROOT, read_csv, write_csv
+from _common import DATA, MANIFESTS, ROOT, keep_old_sheet, read_csv, write_csv
 from mistakes import CORRECT, MISTAKES
 from training_clips import SHEET as MANIFEST
 from training_clips import clip_path
@@ -65,6 +65,7 @@ def make_clips(per_kind: int) -> None:
         r |= {name: before.get(name, "") for name in ("broken", "notes")}
         for i in "12":
             shutil.copy(clip_path(r[f"clip_{i}"]), CLIPS / f"{r['number']}-{i}.mp3")
+    keep_old_sheet(SHEET, rows, ["clip_1", "clip_2"], ["broken", "notes"])
     write_csv(SHEET, rows, FIELDS)
     print(f"{len(rows)} pairs in {CLIPS.relative_to(ROOT)}. Fill in {SHEET.relative_to(ROOT)}.")
 

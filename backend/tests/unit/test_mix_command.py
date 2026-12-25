@@ -5,7 +5,7 @@ import pytest
 import soundfile as sf
 
 from downbeat.analysis import save
-from downbeat.cli import main, settings
+from downbeat.cli import main, saved_analysis, settings
 
 SR = 44100
 
@@ -49,6 +49,11 @@ def test_mix_passes_the_device_to_mixscorer(track, tmp_path, run, monkeypatch):
     a, b = (saved_track(track, tmp_path, name, 24) for name in "ab")
     run(a, b, "--device", "cpu")
     assert devices == ["cpu"]
+
+
+def test_a_saved_analysis_is_found_for_a_name_with_brackets(track, tmp_path, run):
+    path = saved_track(track, tmp_path, "Song [Extended Mix]", 24)
+    assert saved_analysis(path).file == str(path)
 
 
 def test_mix_says_why_it_failed(track, tmp_path, run):

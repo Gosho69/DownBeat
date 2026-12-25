@@ -60,6 +60,8 @@ def test_compare_reads_what_people_type():
 def test_compare_names_the_track_with_a_bad_cell():
     with pytest.raises(SystemExit, match="track 1"):
         analyse_check.compare(sheet_row(mixxx_key="H minor"))
+    with pytest.raises(SystemExit, match="track 1: beats_ok must be y or n"):
+        analyse_check.compare(sheet_row(beats_ok="yes"))
 
 
 def test_half_and_double_tempo_are_pointed_out():

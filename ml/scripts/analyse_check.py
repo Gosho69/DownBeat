@@ -19,7 +19,7 @@ import argparse
 
 import numpy as np
 import soundfile as sf
-from _common import DATA, MANIFESTS, ROOT, read_csv, write_csv
+from _common import DATA, MANIFESTS, ROOT, keep_old_sheet, read_csv, write_csv
 
 from downbeat.analysis import load
 from downbeat.analysis.audio import decode
@@ -91,6 +91,7 @@ def make_clips() -> None:
         rows.append(row)
         print(f"  {clip.relative_to(ROOT)}")
     rows += old.values()  # rows whose JSON is gone keep their answers
+    keep_old_sheet(SHEET, rows, ["jamendo_id", *GRID], EAR)
     write_csv(SHEET, rows, FIELDS)
     print(f"{len(rows)} clips. Fill in {SHEET.relative_to(ROOT)}, then run without --clips.")
 
@@ -100,6 +101,9 @@ def compare(row: dict) -> dict[str, bool | None]:
     result: dict[str, bool | None] = {}
     for f in EAR:
         answer = row[f].strip().lower()
+        if answer not in ("y", "n", ""):
+            place = f"{SHEET.name}, track {row['jamendo_id']}"
+            raise SystemExit(f"{place}: {f} must be y or n, not {answer!r}")
         result[f] = answer == "y" if answer else None
     bpm, key = row["mixxx_bpm"].strip().replace(",", "."), row["mixxx_key"].strip()
     try:
@@ -128,6 +132,8 @@ def verdict(answers: list[bool | None], need: float) -> str:
 
 
 def report() -> None:
+    if not SHEET.exists():
+        raise SystemExit("No sheet yet. Run `make analyse-check` first.")
     rows = read_csv(SHEET)
     results = [compare(r) for r in rows]
     print(f"{'track':>8} {'genre':7} {'ours':>7} {'mixxx':>7}  {'key':>4} {'mixxx':>5}  ear")
