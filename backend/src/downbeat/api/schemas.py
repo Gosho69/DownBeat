@@ -2,10 +2,12 @@
 
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 MAX_ID = 2**31 - 1  # the largest number an id column can hold
+NO_NUL = r"^[^\x00]*$"  # Postgres can't store this character in a text
 
 # Lower case, so Ana@mail.com and ana@mail.com are the same account.
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
@@ -87,7 +89,29 @@ class AnalysisOut(BaseModel):
     lufs: float | None
     bars: list[float]  # start of every bar, in seconds
     sections: list[SectionOut]
+    preview_start_s: float  # where the 30-second preview begins in the song
     bar_levels: list[list[float]]  # per bar in dB: low, mid, high, vocals, drums
+
+
+class SwipeIn(BaseModel):
+    liked: bool
+
+
+class CrateIn(BaseModel):
+    # Spaces around the name are removed before the length is checked.
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL),
+    ]
+
+
+class CrateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    created_at: datetime
+    tracks: list[TrackOut]
 
 
 class MatchOut(BaseModel):

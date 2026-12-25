@@ -55,6 +55,7 @@ def test_upload_is_stored_and_analysed(api, analysed, data_dir, run_jobs):
 
     analysis = client.get(f"/tracks/{track_id}/analysis").json()
     assert analysis["bars"] == [0.1]
+    assert analysis["preview_start_s"] == 0
     assert "file" not in analysis
     part = client.get(f"/tracks/{track_id}/audio", headers={"Range": "bytes=0-3"})
     assert (part.status_code, part.content) == (206, b"some")

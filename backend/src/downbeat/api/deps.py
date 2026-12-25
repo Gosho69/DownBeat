@@ -62,6 +62,16 @@ def visible_track(track_id: Id, db: Db, user: CurrentUser) -> Track:
     return find_track(db, user, track_id)
 
 
+def usable_track(track: Annotated[Track, Depends(visible_track)], user: CurrentUser) -> Track:
+    """A track for the user's own crates and likes: from the library, or their own.
+
+    An admin can see everyone's uploads, but must not keep them after losing that role.
+    """
+    if track.owner_id not in (None, user.id):
+        raise HTTPException(404, "Track not found")
+    return track
+
+
 def visible_mix(mix_id: Id, db: Db, user: CurrentUser) -> Mix:
     mix = db.get(Mix, mix_id)
     if mix is None or (mix.user_id != user.id and user.role != "admin"):
@@ -77,4 +87,5 @@ def existing(path: FilePath) -> FilePath:
 
 
 VisibleTrack = Annotated[Track, Depends(visible_track)]
+UsableTrack = Annotated[Track, Depends(usable_track)]
 VisibleMix = Annotated[Mix, Depends(visible_mix)]
