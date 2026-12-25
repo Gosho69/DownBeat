@@ -84,10 +84,11 @@ def test_decoding_keeps_the_level(tmp_path):
     assert np.abs(decode(path).samples).max() == pytest.approx(0.5, abs=0.001)
 
 
-def test_rejects_samples_that_are_not_numbers(tmp_path):
+@pytest.mark.parametrize("bad", [np.nan, np.inf, 3e38])
+def test_rejects_samples_that_are_not_numbers(tmp_path, bad):
     path = tmp_path / "damaged.wav"
     samples = np.zeros(SR, dtype=np.float32)
-    samples[100] = np.nan
+    samples[100] = bad
     sf.write(path, samples, SR, subtype="FLOAT")
     with pytest.raises(AudioError, match="damaged"):
         decode(path)

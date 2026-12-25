@@ -8,6 +8,7 @@ Usage (from backend/), after `make migrate` and `make analyse-all`:
 """
 
 import shutil
+from html import unescape
 
 from _common import MANIFESTS, ROOT, read_csv
 from analyse_tracks import OUT, PREVIEWS, is_current
@@ -37,8 +38,9 @@ def load_library(db: Session) -> tuple[int, int]:
             track = Track(audio_path=audio_path, source="jamendo")
             db.add(track)
             added += 1
-        track.title = row["name"][:200]
-        track.artist = row["artist_name"][:200]
+        # Jamendo writes & as &amp; in names.
+        track.title = unescape(row["name"])[:200]
+        track.artist = unescape(row["artist_name"])[:200]
         track.genre = row["genre_group"]
         track.license = row["licence_url"]
         track.status, track.error = "ready", None
