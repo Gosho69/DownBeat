@@ -19,7 +19,11 @@ export function ToastArea({ toast }: { toast: ToastContent | null }) {
     <View style={[styles.area, small && { height: 64 }]}>
       {toast && (
         <View style={styles.toast}>
-          <Text numberOfLines={toast.undo ? 1 : 2} maxFontSizeMultiplier={1.4} style={styles.text}>
+          <Text
+            numberOfLines={toast.undo ? 1 : 2}
+            maxFontSizeMultiplier={1.4}
+            style={[styles.text, !toast.undo && styles.alone]}
+          >
             {toast.text}
           </Text>
           {toast.undo && (
@@ -49,5 +53,6 @@ const styles = StyleSheet.create({
     boxShadow: shadow.raised,
   },
   text: { flex: 1, paddingVertical: 3, color: colors.white },
+  alone: { paddingRight: space[4] },
   undo: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space[4] },
 });

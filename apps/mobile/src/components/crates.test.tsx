@@ -156,6 +156,8 @@ describe('organise', () => {
     await press('New crate');
     await name('   ', 'Create and add the song');
     expect(screen.getByText('Give the crate a name.')).toBeOnTheScreen();
+    await name('\u200B', 'Create and add the song'); // invisible
+    expect(screen.getByText('Give the crate a name.')).toBeOnTheScreen();
     await name('x'.repeat(61), 'Create and add the song');
     expect(screen.getByText(/at most 60 characters/)).toBeOnTheScreen();
     expect(crates()).toEqual([]);
@@ -398,6 +400,7 @@ describe('crates', () => {
     await press('New crate');
     await name(' Warm-up ', 'Create crate');
     expect(button('Warm-up, 0 tracks')).toBeOnTheScreen();
+    expect(screen.getByText('Warm-up created')).toBeOnTheScreen(); // it can be below the screen
   });
 
   test('two quick taps on save make one crate', async () => {
@@ -501,6 +504,7 @@ describe('crates', () => {
       onClick();
     });
     expect(crates()).toEqual([['a', [2, 1]]]);
+    expect(screen.getByText('a is back')).toBeOnTheScreen();
     // A late request to delete the old crate must not hit this one.
     expect(getLibrary().state.crates[0].id).not.toBe('a');
   });

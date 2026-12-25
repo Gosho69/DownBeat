@@ -15,6 +15,7 @@ import { TrackTitle } from './track-title';
 import { Waveform } from './waveform';
 
 const PREVIEW_S = 30; // see analysis/preview.py in the backend
+const MIN_S = 2; // of a section in the preview. With less, a tap would play next to nothing.
 
 type Props = {
   track: Track;
@@ -111,7 +112,7 @@ function SectionRow({ name, start, inPreview, last, onJump }: SectionProps) {
       </Text>
     </>
   );
-  if (inPreview === null || inPreview < 0 || inPreview >= PREVIEW_S)
+  if (inPreview === null || inPreview < 0 || inPreview > PREVIEW_S - MIN_S)
     return <View style={row}>{texts}</View>;
   return (
     <Pressable

@@ -1,9 +1,11 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { AccessibilityInfo, Keyboard, TextInput } from 'react-native';
 import { login, register } from '@/lib/api';
+import { setSession } from '@/lib/session';
 import { AuthScreen } from './auth-screen';
 
 jest.mock('@/lib/api', () => ({ login: jest.fn(), register: jest.fn() }));
+jest.mock('expo-secure-store', () => ({ getItem: () => null, setItem: () => {} }));
 jest.mock('expo-router', () => ({ Link: 'Text' }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 50, bottom: 34, left: 0, right: 0 }),
@@ -75,6 +77,16 @@ test('if only the login after registering fails, trying again does not register 
   await user.press(button('Create account'));
   expect(mockRegister).toHaveBeenCalledTimes(1);
   expect(mockLogin).toHaveBeenCalledTimes(2);
+});
+
+test('says why the user is here after a login that ended by itself', async () => {
+  setSession(null, true);
+  await render(<AuthScreen mode="login" />);
+  expect(screen.getByText(/Your login has ended/)).toBeOnTheScreen();
+  await screen.unmount();
+  setSession(null); // logged out
+  await render(<AuthScreen mode="login" />);
+  expect(screen.queryByText(/Your login has ended/)).toBeNull();
 });
 
 test('the password can be shown', async () => {

@@ -144,7 +144,7 @@ const sideOf = (decision: Decision): Side => (decision.liked ? 'right' : 'left')
 
 function NoCards() {
   const { state, offline, wantsDeck } = useLibrary();
-  const { deck } = state;
+  const { deck, inbox } = state;
   if (wantsDeck && offline) {
     return (
       <Message
@@ -167,8 +167,8 @@ function NoCards() {
   return (
     <Message
       title="That was the last one"
-      text="The songs that you kept are waiting in Organise."
-      button={{ title: 'Get 50 more', onPress: askForDeck }}
+      text={inbox.length > 0 ? 'The songs that you kept are waiting in Organise.' : undefined}
+      button={{ title: 'Get more songs', onPress: askForDeck }}
     />
   );
 }

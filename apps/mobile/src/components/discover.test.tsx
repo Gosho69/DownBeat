@@ -6,7 +6,7 @@ import Discover from '@/app/(tabs)/index';
 import { keepReady } from '@/lib/media';
 import { usePlayer } from '@/lib/player';
 import { setSession } from '@/lib/session';
-import { getLibrary, logOut, sync, useSync } from '@/lib/sync';
+import { act as change, getLibrary, logOut, sync, useSync } from '@/lib/sync';
 
 jest.mock('react-native-gesture-handler', () => ({
   GestureDetector: ({ children }: { children: React.ReactNode }) => children,
@@ -140,6 +140,15 @@ test('undo brings the card back', async () => {
   expect(kept()).toEqual([]);
   expect(screen.queryByText('Undo')).toBeNull();
   expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith('Undone. Song 1');
+});
+
+test('the end speaks of kept songs only when some are waiting', async () => {
+  await render(<Discover />);
+  await act(async () => void change(...SONGS.map((track) => ({ type: 'skip', track }) as const)));
+  expect(button('Get more songs')).toBeOnTheScreen();
+  expect(screen.queryByText(/waiting in Organise/)).toBeNull();
+  await act(async () => void change({ type: 'keep', track: SONGS[0] }));
+  expect(screen.getByText(/waiting in Organise/)).toBeOnTheScreen();
 });
 
 test('on another tab the undo is gone', async () => {
