@@ -164,7 +164,7 @@ function DeckInfo({ letter, track }: { letter: 'A' | 'B'; track: Track }) {
           isB ? 'items-end xl:flex-row-reverse' : 'xl:flex-row'
         }`}
       >
-        <p className="line-clamp-3 min-w-0 text-title font-semibold break-words">{track.title}</p>
+        <p className="line-clamp-3 min-w-0 text-title font-semibold wrap-anywhere">{track.title}</p>
         <p className="flex shrink-0 gap-x-4 font-mono text-data">
           <span>
             {track.bpm?.toFixed(1)}{' '}
