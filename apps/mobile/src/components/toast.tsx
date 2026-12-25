@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { colors, radius, shadow, space } from '@/lib/theme';
 import { Text } from './text';
 
@@ -10,6 +11,10 @@ export type ToastContent = { text: string; undo?: () => void };
  */
 export function ToastArea({ toast }: { toast: ToastContent | null }) {
   const small = useWindowDimensions().height < 700;
+  // Without Undo it says why nothing happened. Whoever can't see it has to hear it, every time.
+  useEffect(() => {
+    if (toast && !toast.undo) AccessibilityInfo.announceForAccessibility(toast.text);
+  }, [toast]);
   return (
     <View style={[styles.area, small && { height: 64 }]}>
       {toast && (
