@@ -81,7 +81,11 @@ function withOutbox(state: State, outbox: Unsent[]): State {
 }
 
 function changed(mine: Library) {
-  mine.view = viewOf(mine);
+  show(mine, viewOf(mine));
+}
+
+function show(mine: Library, view: View) {
+  mine.view = view;
   listeners.forEach((listener) => listener());
 }
 
@@ -106,7 +110,9 @@ export function act(action: Action) {
   const mine = current();
   if (!mine) return;
   mine.outbox = [...mine.outbox, addToOutbox(mine.userId, action)];
-  changed(mine);
+  // The older changes are in the view already. With hundreds of them, doing all again would be slow.
+  const state = applyAction(mine.view.state, action);
+  show(mine, { ...mine.view, state, unsent: mine.outbox.length });
   sync();
 }
 
@@ -154,7 +160,12 @@ async function syncOnce() {
         : applyAction(mine.snapshot, first.action);
       saveSnapshot(mine.userId, mine.snapshot, first);
       mine.outbox = mine.outbox.slice(1);
-      changed(mine);
+      if (refused) {
+        changed(mine);
+      } else {
+        // It only went from the outbox into the snapshot, so the screens show the same as before.
+        show(mine, { ...mine.view, unsent: mine.outbox.length });
+      }
     }
     // All three at once. Nothing is sent meanwhile, so the answers belong together.
     const [crates, inbox, songs] = await Promise.all([
@@ -173,12 +184,14 @@ async function syncOnce() {
       mine.snapshot = withNewDeck(mine, songs);
       mine.wantsDeck = false;
     }
-    saveSnapshot(mine.userId, mine.snapshot);
     mine.offline = false;
+    saveSnapshot(mine.userId, mine.snapshot);
   } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
     // With a 401 the server did answer. The user has to log in again, and everything stays here.
-    mine.offline = error.status !== 401;
+    if (error instanceof ApiError) mine.offline = error.status !== 401;
+    // The phone can't save, for example because it is full. An action that was sent but is still in
+    // the outbox is sent once more by the next sync, which does no harm.
+    else console.error(error);
   }
   changed(mine);
 }
@@ -187,10 +200,7 @@ async function syncOnce() {
 async function deliver(action: Action): Promise<boolean> {
   const { path, ...options } = requestFor(action);
   try {
-    const body = await api(path, options);
-    // The API answers with nothing. A page here comes from someone else, like the login of a hotel
-    // Wi-Fi, and our server has never seen the action.
-    if (body !== '') throw new ApiError(0, 'This is not our server');
+    await api(path, options);
     return false;
   } catch (error) {
     const { status } = error as ApiError;

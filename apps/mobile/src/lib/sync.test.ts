@@ -74,6 +74,8 @@ let starts = 0;
 let phone: typeof Sync;
 let session: typeof SessionStore;
 
+const toText = (body: unknown = '') => (typeof body === 'string' ? body : JSON.stringify(body));
+
 /** Start the app again, as after a crash. An answer that is still on its way finds nobody. */
 function restart() {
   const thisStart = ++starts;
@@ -89,7 +91,7 @@ function restart() {
         return server.handle(method, path, body && JSON.parse(body as string));
       });
       // Not a real Response: reading that takes a moment in which the app could not "die".
-      return { status, text: async () => (answer === undefined ? '' : JSON.stringify(answer)) };
+      return { status, text: async () => toText(answer) };
     } finally {
       if (thisStart !== starts) await new Promise(() => {}); // the app that asked is dead
     }
@@ -273,11 +275,31 @@ test.each([429, 503])('after a %i the action is kept and sent again', async (sta
   expect(sent).toEqual(['PUT /swipes/0']);
 });
 
-test('the login page of a hotel Wi-Fi does not count as sent', async () => {
-  network = () => ({ status: 200, body: '<html>' });
+test.each([200, 403, 404])(
+  'a %i from the login page of a hotel Wi-Fi changes nothing',
+  async (status) => {
+    network = () => ({ status, body: '<html>' });
+    phone.act(keep(0));
+    await phone.sync();
+    expect(view()).toMatchObject({ unsent: 1, offline: true });
+  },
+);
+
+test('when the phone is full, a sync ends, and the next one makes up for it', async () => {
+  await phone.sync();
+  const log = jest.spyOn(console, 'error').mockImplementation();
+  const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
+    throw new Error('database or disk is full');
+  });
   phone.act(keep(0));
   await phone.sync();
-  expect(view().unsent).toBe(1);
+  expect(view().unsent).toBe(1); // the server has it, but the phone could not write that down
+  expect(log).toHaveBeenCalled();
+  full.mockRestore();
+  log.mockRestore();
+  await phone.sync();
+  expect(view().unsent).toBe(0);
+  expect(inbox()).toEqual([0]);
 });
 
 test('when the login ends, the changes wait for the same user and nobody else', async () => {
