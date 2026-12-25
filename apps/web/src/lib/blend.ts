@@ -37,6 +37,11 @@ export type Clip = {
 
 export type ClipBar = { number: number; start: number };
 
+/** False for an old mix whose song was analysed again and has fewer bars now. */
+export function plansFit(plans: MixPlan[], a: Analysis, b: Analysis): boolean {
+  return plans.every((plan) => plan.exit_bar < a.bars.length && plan.entry_bar < b.bars.length);
+}
+
 /** The same sums as render_transition in backend/src/downbeat/render/transition.py. */
 export function clipTiming(plan: MixPlan, a: Analysis, b: Analysis): Clip {
   const beat = 60 / a.bpm;

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 import type { Mix } from '@downbeat/shared';
 import { ApiError } from '@/lib/api';
+import { plansFit } from '@/lib/blend';
 import { asSentence, studioUrl } from '@/lib/format';
 import { analysisQuery, createMix, mixQuery } from '@/lib/queries';
 import { Button, buttonStyle } from './button';
@@ -23,10 +24,14 @@ const STATUS_TEXT: Record<string, string> = {
 
 export function MixPage({ id }: { id: number }) {
   const mixResult = useQuery(mixQuery(id));
-  const mix = mixResult.data;
+  let mix = mixResult.data;
   const isReady = mix?.status === 'ready';
   const a = useQuery({ ...analysisQuery(mix?.a.id ?? 0), enabled: isReady });
   const b = useQuery({ ...analysisQuery(mix?.b.id ?? 0), enabled: isReady });
+  if (mix?.plans && a.data && b.data && !plansFit(mix.plans, a.data, b.data)) {
+    const error = 'A song was analysed again, so this mix no longer fits it';
+    mix = { ...mix, status: 'failed', error, plans: null };
+  }
 
   const failed = [mixResult, a, b].find((query) => query.isError && !query.data);
   const isLoading = !failed && (!mix || (isReady && !(a.data && b.data)));
@@ -58,7 +63,7 @@ export function MixPage({ id }: { id: number }) {
             <ErrorNote message={failed.error!.message} onRetry={() => failed.refetch()} />
           ))}
         {isLoading && <div className="h-120 rounded-xl border border-console-rule bg-console" />}
-        {mix && !isReady && <Unfinished mix={mix} />}
+        {mix && mix.status !== 'ready' && <Unfinished mix={mix} />}
         {mix?.plans && a.data && b.data && (
           <MixStudio mix={mix} plans={mix.plans} a={a.data} b={b.data} />
         )}
