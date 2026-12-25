@@ -1,11 +1,15 @@
 import { Link } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Keyboard,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
+  type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,7 +39,8 @@ const TEXT = {
 } as const;
 
 type Mode = keyof typeof TEXT;
-type Problems = { email?: string; password?: string };
+type FieldName = 'email' | 'password';
+type Problems = Partial<Record<FieldName, string>>;
 
 /** The same rules as the API, so a mistake is shown next to its field without asking the server. */
 function findProblems(mode: Mode, email: string, password: string): Problems {
@@ -56,10 +61,34 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   const [problems, setProblems] = useState<Problems>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const keyboardOpen = useKeyboardOpen();
+  const emailField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const tops = useRef({ email: 0, password: 0 }); // where the fields start in the scroll view
+  const focused = useRef<FieldName>(null);
   // A ref changes at once. `busy` would still be false for a very quick second tap.
   const sending = useRef(false);
   const registered = useRef(''); // the email, if only the login after it went wrong
+
+  /** On a small phone the keyboard and an error leave little room, so bring the field to the top. */
+  function showField() {
+    if (!focused.current) return;
+    scroll.current?.scrollTo({ y: tops.current[focused.current] - space[2], animated: false });
+  }
+
+  function onFocus(name: FieldName) {
+    focused.current = name;
+    showField();
+  }
+
+  /** Take the user to the first mistake, and let a screen reader say what is wrong. */
+  function pointAt(found: Problems) {
+    (found.email ? emailField : passwordField).current?.focus();
+    // After the field itself, which says nothing if it already had the focus.
+    const message = Object.values(found).join('. ');
+    AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+  }
 
   async function submit() {
     if (sending.current) return;
@@ -67,7 +96,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
     const found = findProblems(mode, address, password);
     setProblems(found);
     setError('');
-    if (found.email || found.password) return;
+    if (found.email || found.password) return pointAt(found);
 
     sending.current = true;
     setBusy(true);
@@ -88,6 +117,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
     // The button is outside the scroll view, so it always stands right above the keyboard.
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
+        ref={scroll}
+        onLayout={showField} // the keyboard or an error has changed the height
         style={styles.scroll}
         contentContainerStyle={styles.form}
         keyboardShouldPersistTaps="handled"
@@ -97,6 +128,9 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           {text.title}
         </Text>
         <Field
+          ref={emailField}
+          onFocus={() => onFocus('email')}
+          onLayout={(event) => (tops.current.email = event.nativeEvent.layout.y)}
           label="Email"
           value={email}
           onChangeText={setEmail}
@@ -112,6 +146,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         />
         <Field
           ref={passwordField}
+          onFocus={() => onFocus('password')}
+          onLayout={(event) => (tops.current.password = event.nativeEvent.layout.y)}
           label="Password"
           value={password}
           onChangeText={setPassword}
@@ -122,6 +158,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           autoCorrect={false}
           autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
           returnKeyType="go"
+          submitBehavior="submit"
           onSubmitEditing={submit}
         >
           <Pressable
@@ -136,7 +173,10 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           </Pressable>
         </Field>
       </ScrollView>
-      <View style={[styles.footer, { paddingBottom: insets.bottom + space[2] }]}>
+      <View
+        testID="footer"
+        style={[styles.footer, { paddingBottom: space[2] + (keyboardOpen ? 0 : insets.bottom) }]}
+      >
         {error !== '' && <ErrorNote message={error} />}
         <Button
           kind="primary"
@@ -153,6 +193,21 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+/** The keyboard covers the home bar, so the space for that bar is not needed above it. */
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // Android only has the "did" events. On iOS "will" comes first, in time for the animation.
+    const ios = Platform.OS === 'ios';
+    const listeners = [
+      Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true)),
+      Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false)),
+    ];
+    return () => listeners.forEach((listener) => listener.remove());
+  }, []);
+  return open;
 }
 
 const styles = StyleSheet.create({

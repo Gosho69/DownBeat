@@ -17,11 +17,11 @@ type Props = Omit<TextInputProps, 'style'> & {
   children?: React.ReactNode; // a button at the end of the field
 };
 
-export function Field({ label, error, hint, children, ...props }: Props) {
+export function Field({ label, error, hint, children, onFocus, onLayout, ...props }: Props) {
   const [focused, setFocused] = useState(false);
   const note = error ?? hint;
   return (
-    <View style={styles.field}>
+    <View style={styles.field} onLayout={onLayout}>
       <Text kind="action">{label}</Text>
       <View style={[styles.box, focused && styles.focused, error !== undefined && styles.wrong]}>
         <TextInput
@@ -30,7 +30,10 @@ export function Field({ label, error, hint, children, ...props }: Props) {
           placeholderTextColor={colors.muted}
           selectionColor={colors.mainStrong}
           keyboardAppearance="dark"
-          onFocus={() => setFocused(true)}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
           onBlur={() => setFocused(false)}
           style={styles.input}
           {...props}

@@ -1,13 +1,13 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
+import { AccessibilityInfo, Keyboard, TextInput } from 'react-native';
 import { login, register } from '@/lib/api';
 import { AuthScreen } from './auth-screen';
 
 jest.mock('@/lib/api', () => ({ login: jest.fn(), register: jest.fn() }));
 jest.mock('expo-router', () => ({ Link: 'Text' }));
-jest.mock(
-  'react-native-safe-area-context',
-  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
-);
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 50, bottom: 34, left: 0, right: 0 }),
+}));
 
 const mockLogin = jest.mocked(login);
 const mockRegister = jest.mocked(register);
@@ -82,4 +82,37 @@ test('the password can be shown', async () => {
   expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(true);
   await user.press(button('Show password'));
   expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(false);
+});
+
+test('a failed submit takes the user to the first wrong field and says what is wrong', async () => {
+  const focus: jest.Mock = TextInput.prototype.focus; // React Native's Jest setup mocks it
+  focus.mockClear();
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+  await render(<AuthScreen mode="login" />);
+  await user.type(screen.getByLabelText('Email'), 'ana@mail.com');
+  await user.press(button('Log in'));
+  expect(screen.getByLabelText('Password')).toHaveProp('accessibilityHint', 'Enter your password');
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect(focus.mock.contexts[0].props.accessibilityLabel).toBe('Password');
+  expect(announce).toHaveBeenLastCalledWith('Enter your password', { queue: true });
+});
+
+test('the space for the home bar goes away while the keyboard is open', async () => {
+  const listen = jest.spyOn(Keyboard, 'addListener');
+  await render(<AuthScreen mode="login" />);
+  const keyboard = (name: string) =>
+    act(async () => {
+      listen.mock.calls
+        .filter(([event]) => event === name)
+        .forEach(([, listener]) =>
+          listener({
+            endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 },
+          } as never),
+        );
+    });
+  expect(screen.getByTestId('footer')).toHaveStyle({ paddingBottom: 8 + 34 });
+  await keyboard('keyboardWillShow');
+  expect(screen.getByTestId('footer')).toHaveStyle({ paddingBottom: 8 });
+  await keyboard('keyboardWillHide');
+  expect(screen.getByTestId('footer')).toHaveStyle({ paddingBottom: 8 + 34 });
 });
