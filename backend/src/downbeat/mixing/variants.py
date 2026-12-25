@@ -4,10 +4,10 @@ from collections import Counter
 
 from downbeat.analysis import Analysis
 from downbeat.mixing.candidates import b_lead, find_candidates
-from downbeat.mixing.plan import BEATS_PER_BAR, MixPlan
+from downbeat.mixing.plan import BEATS_PER_BAR, Candidate, MixPlan, Reason
 from downbeat.mixing.rules import score_candidate
 from downbeat.mixing.techniques import TECHNIQUES
-from downbeat.mixing.tempo import match_tempo
+from downbeat.mixing.tempo import Tempo, match_tempo
 from downbeat.mixing.tutorial import write_tutorial
 
 VARIANTS = 5
@@ -21,6 +21,39 @@ MIN_BARS = 24  # three phrases, enough for two exits in A
 
 class MixError(ValueError):
     """These two tracks can't be mixed."""
+
+
+def make_plan(
+    a: Analysis,
+    b: Analysis,
+    c: Candidate,
+    tempo: Tempo,
+    score: float = 0.0,
+    reasons: list[Reason] | None = None,
+) -> MixPlan:
+    """Everything the renderer needs for one candidate."""
+    technique = TECHNIQUES[c.technique]
+    lead = b_lead(c, tempo)
+    lead_s = b.bars[c.entry_bar] - b.bars[c.entry_bar - lead]
+    return MixPlan(
+        a=a.file,
+        b=b.file,
+        technique=c.technique,
+        exit_bar=c.exit_bar,
+        entry_bar=c.entry_bar,
+        length_bars=c.length_bars,
+        b_rate=round(tempo.rate, 6),
+        b_beats_per_beat=tempo.b_beats_per_beat,
+        ramps=technique.ramps((c.length_bars or c.lead_bars) * BEATS_PER_BAR),
+        score=score,
+        scored_by="b0",
+        reasons=reasons or [],
+        difficulty=technique.difficulty,
+        tutorial=[],
+        lead_bars=lead,
+        beats_match=tempo.matched,
+        lead_beats=round(lead_s / tempo.rate * a.bpm / 60, 4),
+    )
 
 
 def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
@@ -57,28 +90,7 @@ def build_variants(a: Analysis, b: Analysis) -> list[MixPlan]:
         used.add((c.technique, point))
         n_switches += is_switch
 
-        technique = TECHNIQUES[c.technique]
-        lead = b_lead(c, tempo)
-        lead_s = b.bars[c.entry_bar] - b.bars[c.entry_bar - lead]
-        plan = MixPlan(
-            a=a.file,
-            b=b.file,
-            technique=c.technique,
-            exit_bar=c.exit_bar,
-            entry_bar=c.entry_bar,
-            length_bars=c.length_bars,
-            b_rate=round(tempo.rate, 6),
-            b_beats_per_beat=tempo.b_beats_per_beat,
-            ramps=technique.ramps((c.length_bars or c.lead_bars) * BEATS_PER_BAR),
-            score=score,
-            scored_by="b0",
-            reasons=reasons,
-            difficulty=technique.difficulty,
-            tutorial=[],
-            lead_bars=lead,
-            beats_match=tempo.matched,
-            lead_beats=round(lead_s / tempo.rate * a.bpm / 60, 4),
-        )
+        plan = make_plan(a, b, c, tempo, score, reasons)
         plan.tutorial = write_tutorial(a, b, plan)
         plans.append(plan)
         if len(plans) == VARIANTS:

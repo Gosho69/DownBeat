@@ -13,12 +13,13 @@ from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.transition import render_transition
 
 
-def write_mp3(samples: np.ndarray, sr: int, path: Path) -> None:
+def write_mp3(samples: np.ndarray, sr: int, path: Path, bitrate: str = "192k") -> None:
+    channels = 1 if samples.ndim == 1 else samples.shape[1]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp.mp3")  # rename at the end, so there is never half a file
     subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "2",
-         "-i", "pipe:0", "-b:a", "192k", str(tmp)],
+        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr),
+         "-ac", str(channels), "-i", "pipe:0", "-b:a", bitrate, str(tmp)],
         input=samples.astype(np.float32).tobytes(), check=True,
     )  # fmt: skip
     tmp.replace(path)
