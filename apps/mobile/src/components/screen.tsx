@@ -17,7 +17,7 @@ export function Screen({ title, back, action, children }: Props) {
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {back}
       <View style={styles.header}>
-        <Text kind="display" role="heading" style={styles.title}>
+        <Text kind="display" role="heading" maxFontSizeMultiplier={1.2} style={styles.title}>
           {title}
         </Text>
         {action}

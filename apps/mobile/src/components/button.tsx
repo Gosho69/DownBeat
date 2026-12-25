@@ -6,10 +6,11 @@ type Props = {
   title: string;
   onPress: () => void;
   kind?: 'primary' | 'secondary' | 'tonal' | 'danger';
+  large?: boolean; // for Skip and Keep
   disabled?: boolean;
 };
 
-export function Button({ title, onPress, kind = 'secondary', disabled = false }: Props) {
+export function Button({ title, onPress, kind = 'secondary', large, disabled = false }: Props) {
   return (
     <Pressable
       role="button"
@@ -18,11 +19,17 @@ export function Button({ title, onPress, kind = 'secondary', disabled = false }:
       style={({ pressed }) => [
         styles.button,
         styles[kind],
+        large && styles.large,
         pressed && PRESSED[kind],
         disabled && styles.disabled,
       ]}
     >
-      <Text kind="action" color={disabled ? 'muted' : TEXT_COLOR[kind]}>
+      <Text
+        kind={large ? 'title' : 'action'}
+        color={disabled ? 'muted' : TEXT_COLOR[kind]}
+        maxFontSizeMultiplier={large ? 1.4 : 2}
+        style={styles.text}
+      >
         {title}
       </Text>
     </Pressable>
@@ -45,6 +52,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.md,
   },
+  text: { textAlign: 'center' },
+  large: { flex: 1, minHeight: 60, borderRadius: 14 },
   primary: {
     backgroundColor: colors.mainStrong,
     borderColor: colors.mainStrongPressed,
