@@ -219,7 +219,7 @@ def without_genre(rows: list[dict], config: dict, full: list[np.ndarray]) -> dic
 
 
 def less_data(rows: list[dict], config: dict) -> dict:
-    """Test accuracy with a part of the training songs. Would more data help?"""
+    """Test accuracy with a part of the training song pairs. Would more data help?"""
     results = {}
     for share in (0.1, 0.25, 0.5):
         part = some_songs(rows, pairs_of(rows, "train"), share)
@@ -299,7 +299,7 @@ def main() -> None:
     ap.add_argument("--final", action="store_true", help="use the test split and save the model")
     ap.add_argument("--compare", action="store_true", help="try other settings on the val split")
     args = ap.parse_args()
-    if args.final and (REPORT / "metrics.json").exists():
+    if (args.final or args.compare) and (REPORT / "metrics.json").exists():
         # Choosing between results on the test split would make them too good.
         raise SystemExit(f"The final run was done. Its report is in {REPORT.relative_to(ROOT)}.")
     config_text = args.config.read_text()

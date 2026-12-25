@@ -140,6 +140,8 @@ def rule_scores(rows: list[dict]) -> np.ndarray:
                 if source == "mixotic"
                 else (OUT / f"{song}.json")
             )
+            if not path.exists():
+                raise SystemExit(f"No analysis of song {song}. Run `make analyse-all` first.")
             tracks[song] = load(path)
         return tracks[song]
 

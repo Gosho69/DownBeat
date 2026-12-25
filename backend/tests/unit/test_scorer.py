@@ -21,6 +21,8 @@ from downbeat.features.clips import LEVEL, MODEL_SR  # noqa: E402
 from downbeat.render.files import write_mp3  # noqa: E402
 from downbeat.scorer.model import MixScorer, input_row, load_model, save_model  # noqa: E402
 
+torch.set_num_threads(1)  # tiny networks: more threads only wait for each other
+
 CONFIG = {
     "mistakes": ["beats", "key"],
     "clearly_heard": ["beats"],
