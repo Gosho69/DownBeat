@@ -19,6 +19,14 @@ from downbeat.worker.queue import enqueue_mix
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture
+def no_sound(monkeypatch):
+    """Skips the rendering, which takes seconds per mix. Returns the mixes it was asked for."""
+    calls = []
+    monkeypatch.setattr(jobs, "write_variants", lambda *args: calls.append(args))
+    return calls
+
+
 def ask(client, a, b):
     return client.post("/mixes", json={"a_id": a, "b_id": b})
 
@@ -96,7 +104,7 @@ def test_only_two_different_analysed_tracks_can_be_mixed(api, add_track):
     assert client.get("/mixes", params={"offset": 2**63}).status_code == 422
 
 
-def test_a_mix_belongs_to_one_user(api, add_track, run_jobs):
+def test_a_mix_belongs_to_one_user(api, add_track, run_jobs, no_sound):
     ana, bob = api("ana"), api("bob")
     a, b, private = add_track("One"), add_track("Two"), add_track("Mine", owner="ana")
     mix_id = ask(ana, a, b).json()["id"]
@@ -237,7 +245,7 @@ def test_a_restarted_worker_fails_the_interrupted_mix(api, add_track, sessions):
         assert (mix.status, mix.error) == ("failed", "The mix was interrupted.")
 
 
-def test_a_user_has_at_most_five_unfinished_mixes(api, add_track, run_jobs):
+def test_a_user_has_at_most_five_unfinished_mixes(api, add_track, run_jobs, no_sound):
     ana, bob = api("ana"), api("bob")
     a, b = add_track("One"), add_track("Two")
     assert [ask(ana, a, b).status_code for _ in range(6)] == [202] * 5 + [429]
@@ -258,14 +266,11 @@ def test_a_restarted_worker_queues_lost_jobs_again(api, add_track, run_jobs):
         assert queued.count(job) == 1
 
 
-def test_a_mix_job_that_runs_twice_does_the_work_once(api, add_track, run_jobs, monkeypatch):
-    calls = []
-    real = jobs.write_variants
-    monkeypatch.setattr(jobs, "write_variants", lambda *args: calls.append(1) or real(*args))
+def test_a_mix_job_that_runs_twice_does_the_work_once(api, add_track, run_jobs, no_sound):
     mix_id = ask(api("ana"), add_track("One"), add_track("Two")).json()["id"]
     enqueue_mix(mix_id)
     run_jobs()
-    assert len(calls) == 1
+    assert len(no_sound) == 1
 
 
 def test_matches_are_songs_that_fit(api, add_track, sessions, data_dir):
