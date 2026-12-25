@@ -22,12 +22,16 @@ export const colors = {
   inputEdge: '#6B7778',
   controlShade: '#2A3637', // darker bottom edge on controls
   rule: '#2A3637', // dividers inside cards
+  white: '#FFFFFF', // titles on the console
   text: '#E7ECED',
   muted: '#A3AEAF',
   console: '#051515', // audio surfaces and the swipe card
   console2: '#0D2122',
   consoleRule: '#203839',
   consoleMuted: '#97A9A9',
+  consoleEdge: '#0F2A2B', // around the swipe card
+  stack: '#243A3B', // the two cards that peek out below it
+  stackBack: '#1A2C2D',
   onStrong: '#00282A', // text on aqua
   danger: '#FA887D',
   success: '#5ACF90',
@@ -39,6 +43,7 @@ export const radius = { sm: 6, md: 8, lg: 12, xl: 16, xxl: 20 } as const;
 
 export const shadow = {
   card: 'inset 0 1px 0 rgba(255,255,255,0.04), 0 1px 2px rgba(0,0,0,0.45)',
+  raised: '0 1px 2px rgba(0,0,0,0.5), 0 12px 32px -12px rgba(0,0,0,0.7)', // the swipe card, toasts
 } as const;
 
 // Every weight is its own font family. React Native can't set the width of a variable font, and

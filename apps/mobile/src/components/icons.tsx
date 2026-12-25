@@ -1,6 +1,6 @@
 // The few icons we use, from Lucide (https://lucide.dev, ISC licence).
 import type { ColorValue } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { colors } from '@/lib/theme';
 
 type Props = { color?: ColorValue; size?: number };
@@ -38,6 +38,31 @@ export const ChevronLeftIcon = (props: Props) => (
 export const AlertIcon = (props: Props) => (
   <Icon {...props}>
     <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01" />
+  </Icon>
+);
+
+export const PlayIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+  </Icon>
+);
+
+export const PauseIcon = (props: Props) => (
+  <Icon {...props}>
+    <Rect x={14} y={3} width={5} height={18} rx={1} />
+    <Rect x={5} y={3} width={5} height={18} rx={1} />
+  </Icon>
+);
+
+export const CloseIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M18 6 6 18M6 6l12 12" />
+  </Icon>
+);
+
+export const OfflineIcon = (props: Props) => (
+  <Icon {...props}>
+    <Path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20" />
   </Icon>
 );
 
