@@ -82,14 +82,14 @@ function Sidebar({ email, pathname, logout }: SidebarProps) {
       {/* On a phone the pages get a line of their own under the logo. */}
       <nav
         aria-label="Main"
-        className="order-last grid w-full grid-cols-3 gap-2 sm:order-none sm:flex sm:w-auto lg:flex-col lg:gap-1"
+        className="order-last grid w-full grid-cols-3 gap-2 md:order-none md:flex md:w-auto lg:flex-col lg:gap-1"
       >
         {PAGES.map(({ href, name, icon: PageIcon, inside }) => (
           <Link
             key={href}
             href={href}
             aria-current={pathname === href ? 'page' : inside.test(pathname) ? 'true' : undefined}
-            className="relative flex h-11 items-center gap-2 rounded-md border border-transparent px-2.5 sm:gap-3 sm:px-3 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm hover:bg-raised aria-[current]:border-card-edge aria-[current]:bg-paper aria-[current]:font-semibold aria-[current]:shadow-card aria-[current]:before:bg-main-strong"
+            className="relative flex h-11 items-center gap-2 rounded-md border border-transparent px-2.5 md:gap-3 md:px-3 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm hover:bg-raised aria-[current]:border-card-edge aria-[current]:bg-paper aria-[current]:font-semibold aria-[current]:shadow-card aria-[current]:before:bg-main-strong"
           >
             <PageIcon />
             {name}
