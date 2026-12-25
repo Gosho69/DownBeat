@@ -51,9 +51,16 @@ export function OneByOne({ later, onLater, onToast }: Props) {
   if (track && track.id !== currentId) setCurrentId(track.id);
 
   const [filedId, setFiledId] = useState<number | null>(null); // the last one, for Undo
-  const [flying, setFlying] = useState<{ track: Track; crateId: string; to: Flight } | null>(null);
-  const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
+  const [flying, setFlying] = useState<{
+    track: Track;
+    crateId: string;
+    suggestedId?: string;
+    to: Flight;
+  } | null>(null);
+  // Each sheet belongs to one song, which a sync can take away while the sheet is open.
+  const [openId, setOpenId] = useState<number | null>(null);
+  if (openId !== null && openId !== track?.id) setOpenId(null);
+  const [naming, setNaming] = useState<Track | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const width = screenWidth - 2 * MARGIN;
   const tileWidth = (width - space[3]) / 2;
@@ -71,6 +78,10 @@ export function OneByOne({ later, onLater, onToast }: Props) {
       setListening(!preview.playing);
       preview.toggle();
     },
+    jump: (seconds: number) => {
+      setListening(true);
+      preview.jump(seconds);
+    },
   };
 
   const queue = [...(track ? [track] : []), ...waiting, ...inbox].map(({ id }) => id);
@@ -80,8 +91,9 @@ export function OneByOne({ later, onLater, onToast }: Props) {
   // While a card flies, the tiles stay where they were for that song.
   const shown = flying?.track ?? track;
   const withRoom = crates.filter((crate) => !roomProblem(crate, 1));
-  const suggested = shown && suggestCrate(shown, withRoom);
-  const sorted = suggested ? [suggested, ...crates.filter((crate) => crate !== suggested)] : crates;
+  const suggestedId = flying ? flying.suggestedId : track && suggestCrate(track, withRoom)?.id;
+  const isSuggested = (crate: Crate) => crate.id === suggestedId;
+  const sorted = [...crates.filter(isSuggested), ...crates.filter((crate) => !isSuggested(crate))];
 
   const shownId = shown?.id;
   useEffect(() => tiles.current?.scrollTo({ y: 0, animated: false }), [shownId]);
@@ -92,15 +104,18 @@ export function OneByOne({ later, onLater, onToast }: Props) {
     return () => clearTimeout(timer);
   }, [flying]);
 
-  /** File the song that the user sees, and nothing if it isn't there any more. */
-  function file(track: Track, crate: Crate, first: Action[] = []) {
-    if (!getLibrary().state.inbox.some(({ id }) => id === track.id)) return;
-    act(...first, { type: 'addToCrate', crateId: crate.id, track });
+  /** File the song that the user sees. False if it isn't there any more. */
+  function file(track: Track, crate: Crate, first: Action[] = []): boolean {
+    if (!getLibrary().state.inbox.some(({ id }) => id === track.id)) {
+      onToast({ text: `${track.title} isn’t waiting any more` });
+      return false;
+    }
+    if (!act(...first, { type: 'addToCrate', crateId: crate.id, track })) return false;
     setFiledId(track.id);
     onToast({
       text: `Filed in ${crate.name}`,
       undo: () => {
-        act({ type: 'removeFromCrate', crateId: crate.id, trackId: track.id });
+        if (!act({ type: 'removeFromCrate', crateId: crate.id, trackId: track.id })) return;
         setCurrentId(track.id);
         setFlying(null);
         onToast(null);
@@ -110,19 +125,20 @@ export function OneByOne({ later, onLater, onToast }: Props) {
     AccessibilityInfo.announceForAccessibility(
       `Filed in ${crate.name}. ${next ? `Next: ${describe(next)}` : 'That was the last song'}`,
     );
+    return true;
   }
 
   function tapCrate(crate: Crate, tile: ViewInstance | null) {
     if (tooSoon() || !track) return;
     const problem = roomProblem(crate, 1);
     if (problem) return onToast({ text: problem });
-    file(track, crate);
-    if (calm || !tile || !card.current) return;
+    if (!file(track, crate) || calm || !tile || !card.current) return;
     const from = card.current.getBoundingClientRect();
     const to = tile.getBoundingClientRect();
     setFlying({
       track,
       crateId: crate.id,
+      suggestedId,
       to: {
         x: to.x + to.width / 2 - (from.x + from.width / 2),
         y: to.y + to.height / 2 - (from.y + from.height / 2),
@@ -132,10 +148,10 @@ export function OneByOne({ later, onLater, onToast }: Props) {
   }
 
   function create(name: string) {
-    setNaming(false);
-    if (!track) return;
+    setNaming(null);
+    if (!naming) return;
     const crate = { id: uuid.v4(), name, tracks: [] };
-    file(track, crate, [{ type: 'saveCrate', crateId: crate.id, name }]);
+    file(naming, crate, [{ type: 'saveCrate', crateId: crate.id, name }]);
   }
 
   function putOff() {
@@ -154,7 +170,7 @@ export function OneByOne({ later, onLater, onToast }: Props) {
             track={track}
             width={width}
             player={player}
-            onOpen={() => setOpen(true)}
+            onOpen={() => setOpenId(track.id)}
             onLater={inbox.length > 1 ? putOff : undefined}
           />
         )}
@@ -171,12 +187,12 @@ export function OneByOne({ later, onLater, onToast }: Props) {
             key={crate.id}
             crate={crate}
             width={tileWidth}
-            suggested={crate === suggested}
+            suggested={isSuggested(crate)}
             receiving={crate.id === flying?.crateId}
             onPress={(tile) => tapCrate(crate, tile)}
           />
         ))}
-        <NewCrateTile width={tileWidth} onPress={() => setNaming(true)} />
+        <NewCrateTile width={tileWidth} onPress={() => track && setNaming(track)} />
       </ScrollView>
       {inbox.length > 1 && (
         <Pressable role="button" onPress={putOff} style={styles.later}>
@@ -186,7 +202,7 @@ export function OneByOne({ later, onLater, onToast }: Props) {
         </Pressable>
       )}
       {naming && (
-        <Sheet title="New crate" onClose={() => setNaming(false)}>
+        <Sheet title="New crate" onClose={() => setNaming(null)}>
           <NameForm
             button="Create and add the song"
             problem={newCrateProblem(crates)}
@@ -194,12 +210,12 @@ export function OneByOne({ later, onLater, onToast }: Props) {
           />
         </Sheet>
       )}
-      {open && track && (
+      {track && openId === track.id && (
         <TrackSheet
           track={track}
           player={player}
           width={screenWidth}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpenId(null)}
         />
       )}
     </View>
