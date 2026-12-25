@@ -11,7 +11,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { describe } from '@/lib/format';
+import { describe, previewNote } from '@/lib/format';
 import { useMedia } from '@/lib/media';
 import type { Player } from '@/lib/player';
 import { colors, radius, shadow, space } from '@/lib/theme';
@@ -26,6 +26,7 @@ export const EXIT_MS = 250;
 const TILT = 12; // degrees at the edge of the screen
 const FAR_ENOUGH = 0.3; // of the width of the card
 const FAST_ENOUGH = 800; // points per second
+const FLICK = 40; // points that a fast swipe needs, or flicking the card back could go past the middle
 
 const WAVEFORM = 44;
 
@@ -54,7 +55,8 @@ export function SwipeCard({
   onOpen,
   onDecide,
 }: Props) {
-  const { analysis, preview, missing } = useMedia(track.id);
+  const media = useMedia(track.id);
+  const { analysis, preview } = media;
   const calm = useReducedMotion(); // then the card fades instead of flying and tilting
   const outside = (side: Side) => (side === 'left' ? -1.5 : 1.5) * width;
   const x = useSharedValue(comingFrom && !calm ? outside(comingFrom) : 0);
@@ -81,8 +83,10 @@ export function SwipeCard({
       x.set(event.translationX);
     },
     onDeactivate: ({ canceled, translationX, velocityX }) => {
-      const far = Math.abs(translationX) > FAR_ENOUGH * width;
-      const fast = Math.abs(velocityX) > FAST_ENOUGH && velocityX * translationX > 0;
+      const distance = Math.abs(translationX);
+      const far = distance > FAR_ENOUGH * width;
+      const outwards = velocityX * translationX > 0;
+      const fast = outwards && Math.abs(velocityX) > FAST_ENOUGH && distance > FLICK;
       if (!canceled && (far || fast)) scheduleOnRN(swiped, translationX > 0);
       else x.set(withTiming(0));
     },
@@ -96,12 +100,7 @@ export function SwipeCard({
     };
   });
 
-  let note = '';
-  if (missing) note = 'There is no preview of this song';
-  else if (player?.broken) note = 'This preview can’t be played';
-  else if (!preview)
-    note = offline ? 'The preview is not on your phone yet' : 'Loading the preview';
-
+  const note = previewNote(media, player?.broken ?? false, offline);
   const small = height < 380; // the phone has less room, so everything moves together
   // What is left for the title: without the artist, the readouts, the play button and the waveform.
   const titleHeight = height - (small ? 230 : 280);

@@ -40,8 +40,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "jest"
@@ -49,6 +49,9 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
-    "testTimeout": 30000
+    "testTimeout": 30000,
+    "setupFiles": [
+      "./jest.setup.ts"
+    ]
   }
 }

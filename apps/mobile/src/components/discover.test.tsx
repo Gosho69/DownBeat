@@ -14,32 +14,6 @@ jest.mock('react-native-gesture-handler', () => ({
     if (gesture.enabled) mockGesture = gesture; // of the card on top
   },
 }));
-jest.mock('react-native-worklets', () =>
-  jest.requireActual('react-native-worklets/lib/module/mock'),
-);
-// The mock of the library itself does not load under Jest. Here every animation is over at once.
-jest.mock('react-native-reanimated', () => {
-  const { useState } = jest.requireActual<typeof import('react')>('react');
-  const { View, Text } = jest.requireActual('react-native');
-  return {
-    __esModule: true,
-    default: { View, Text, createAnimatedComponent: (component: unknown) => component },
-    ReduceMotion: {},
-    interpolate: () => 0,
-    useAnimatedStyle: () => ({}),
-    useReducedMotion: () => false,
-    useSharedValue: (first: unknown) =>
-      useState(() => {
-        let value = first;
-        return { get: () => value, set: (next: unknown) => void (value = next) };
-      })[0],
-    withTiming: (value: unknown) => value,
-  };
-});
-jest.mock(
-  'react-native-safe-area-context',
-  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
-);
 jest.mock('expo-router', () => ({
   Link: 'Text',
   useIsFocused: () => mockFocused,
@@ -133,6 +107,7 @@ test('a short, a cancelled or a taken back swipe decides nothing', async () => {
   await swipe(60);
   await swipe(300, 0, true);
   await swipe(60, -1000);
+  await swipe(-10, -1000); // flicked back, a little past the middle
   expect(getLibrary().unsent).toBe(0);
 });
 
@@ -196,7 +171,7 @@ test('only the card on top plays, and only while the tab is open', async () => {
 test('the next ten songs and the last one are kept ready', async () => {
   await render(<Discover />);
   await press('Skip');
-  expect(keepReady).toHaveBeenLastCalledWith([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1]);
+  expect(keepReady).toHaveBeenLastCalledWith('Discover', [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1], true);
 });
 
 test('what failed is tried again after half a minute', async () => {

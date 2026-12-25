@@ -34,13 +34,20 @@ export function readOutbox(userId: number): Unsent[] {
   return rows.map(({ id, action }) => ({ id, action: JSON.parse(action) }));
 }
 
-export function addToOutbox(userId: number, action: Action): Unsent {
-  const { lastInsertRowId } = db.runSync(
-    'INSERT INTO outbox (user_id, action) VALUES (?, ?)',
-    userId,
-    JSON.stringify(action),
-  );
-  return { id: lastInsertRowId, action };
+/** Save all of them or none, and with one write, because a bulk move can be 200 actions. */
+export function addToOutbox(userId: number, actions: Action[]): Unsent[] {
+  const unsent: Unsent[] = [];
+  db.withTransactionSync(() => {
+    for (const action of actions) {
+      const { lastInsertRowId } = db.runSync(
+        'INSERT INTO outbox (user_id, action) VALUES (?, ?)',
+        userId,
+        JSON.stringify(action),
+      );
+      unsent.push({ id: lastInsertRowId, action });
+    }
+  });
+  return unsent;
 }
 
 /**

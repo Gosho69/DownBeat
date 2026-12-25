@@ -1,18 +1,17 @@
 import Constants from 'expo-constants';
-import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { BackToCrates } from '@/components/back-link';
 import { Button } from '@/components/button';
 import { Card, Row } from '@/components/card';
 import { ErrorNote } from '@/components/error-note';
-import { ChevronLeftIcon } from '@/components/icons';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { serverAnswers } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { useSession } from '@/lib/session';
 import { getLibrary, logOut, sync, useLibrary } from '@/lib/sync';
-import { colors, space } from '@/lib/theme';
+import { space } from '@/lib/theme';
 
 const SERVER_TEXT = {
   checking: { text: 'Checking', color: 'muted' },
@@ -30,19 +29,7 @@ export default function Settings() {
 
   const { text, color } = SERVER_TEXT[server];
   return (
-    <Screen
-      title="Settings"
-      back={
-        <Link href="/crates" dismissTo asChild>
-          <Pressable style={styles.back}>
-            <ChevronLeftIcon color={colors.mainStrong} />
-            <Text kind="title" color="mainStrong">
-              Crates
-            </Text>
-          </Pressable>
-        </Link>
-      }
-    >
+    <Screen title="Settings" back={<BackToCrates />}>
       <ScrollView contentContainerStyle={styles.content}>
         <Card>
           <Row title="Account" detail={session?.user.email ?? ''} />
@@ -106,13 +93,5 @@ function LogOut() {
 }
 
 const styles = StyleSheet.create({
-  back: {
-    minHeight: 44,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    paddingHorizontal: space[4],
-  },
   content: { gap: space[4], paddingHorizontal: 20, paddingBottom: space[5] },
 });

@@ -76,8 +76,61 @@ Mobile app:
 
 ```bash
 # put your Mac's LAN IP in .env as EXPO_PUBLIC_API_URL, then:
-make dev-mobile   # scan the QR code with Expo Go
+make dev API_HOST=0.0.0.0   # instead of make dev, which only answers this Mac
+make dev-mobile             # in a second terminal, scan the QR code with Expo Go
 ```
+
+The phone has to be on the same Wi-Fi as the Mac. Everyone else there can reach the API too, and it
+uses plain http, so passwords travel unencrypted. Only do this on your home Wi-Fi.
+
+Kept songs, crates and every change are saved on the phone first and sent when the server answers,
+so the app also works without a connection. A line at the top says how many changes are waiting.
+The app downloads some previews ahead: the next 10 songs in Discover, the first 30 in Organise and
+up to 30 of the open crate, around the rows that you see. It deletes all others.
+
+## Install the app on a phone
+
+Expo Go needs the Mac to run `make dev-mobile`. An installed app only needs the API
+(`make dev API_HOST=0.0.0.0`, only on your home Wi-Fi, see above). Its address is built into the app,
+so install it again when the IP of the Mac changes. The first build takes several minutes.
+
+**iPhone** (Xcode and a free Apple ID):
+
+1. Install Xcode and CocoaPods (`brew install cocoapods`). Open Xcode once.
+2. In Xcode's settings, under Accounts (Apple Accounts in newer versions), add your Apple ID. Open
+   Manage Certificates and add an Apple Development certificate.
+3. Connect the iPhone with a cable, unlock it and tap Trust.
+4. On the iPhone, turn on Developer Mode in Settings, Privacy & Security. It restarts the phone.
+   If it is not in the list, start step 5 first.
+5. Build and install the app, and choose your iPhone from the list:
+
+   ```bash
+   cd apps/mobile
+   EXPO_PUBLIC_API_URL=http://192.168.1.10:8000 npx expo run:ios --device --configuration Release --no-bundler
+   ```
+
+6. If the iPhone doesn't open the app, allow it in Settings, General, VPN & Device Management.
+
+With a free Apple ID the app stops opening after 7 days. Run step 5 again, your songs stay.
+
+**Android** (Android Studio, which brings the SDK, and Java 17, `brew install --cask zulu@17`):
+
+1. On the phone, tap the build number in Settings, About phone, seven times. Then turn on USB
+   debugging in the developer options.
+2. Connect it with a cable and allow the Mac.
+3. Build and install the app, and choose your phone from the list:
+
+   ```bash
+   cd apps/mobile
+   export ANDROID_HOME=$HOME/Library/Android/sdk
+   EXPO_PUBLIC_API_URL=http://192.168.1.10:8000 npx expo run:android --device --variant release --no-bundler
+   ```
+
+If the IP of the Mac has changed, delete the old build first with `rm -rf android` in `apps/mobile`.
+Otherwise the app can keep the old address.
+
+This app doesn't expire. The first build creates the folders `ios/` and `android/`, which are not in
+git. After a change in `app.json` or its plugins, delete them and build again.
 
 ## Mix two tracks
 

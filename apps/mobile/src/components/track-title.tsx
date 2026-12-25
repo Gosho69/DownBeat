@@ -1,15 +1,14 @@
-import { lineHeight, titleSize } from '@/lib/format';
+import { lineHeight, titleFont, titleSize } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import { Text } from './text';
 
-type Props = { title: string; width: number; height: number };
+const ACCENT = 0.15; // of the font size
 
-// Archivo has only Latin letters. In a title like "Нощен град" the phone would use its own thin font.
-const NOT_LATIN = /[^\u0000-\u024f\u1e00-\u1eff\u2000-\u20bf]/;
+type Props = { title: string; width: number; height: number; largest?: number };
 
 /** The huge title of a song, as large as fits into the space. */
-export function TrackTitle({ title, width, height }: Props) {
-  const fontSize = titleSize(title, width, height);
+export function TrackTitle({ title, width, height, largest }: Props) {
+  const fontSize = titleSize(title, width, height, largest);
   return (
     <Text
       kind="displayXl"
@@ -19,8 +18,11 @@ export function TrackTitle({ title, width, height }: Props) {
         color: colors.white,
         fontSize,
         lineHeight: lineHeight(fontSize),
+        // The lines are so close that the accent of an É on the first one would be cut off.
+        paddingTop: fontSize * ACCENT,
+        marginTop: -fontSize * ACCENT,
         textTransform: 'uppercase',
-        ...(NOT_LATIN.test(title) && { fontFamily: 'IBMPlexSans-SemiBold' }),
+        ...titleFont(title),
       }}
     >
       {title}

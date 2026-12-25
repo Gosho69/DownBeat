@@ -7,7 +7,7 @@
 import type { Track } from '@downbeat/shared';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import {
   applyAction,
   EMPTY,
@@ -105,15 +105,28 @@ export function useLibrary(): View {
   return useSyncExternalStore(subscribe, getLibrary, getLibrary);
 }
 
-/** Do something. It is saved on the phone when this returns, and sent as soon as possible. */
-export function act(action: Action) {
+/**
+ * Do something. It is saved on the phone when this returns, and sent as soon as possible. False if
+ * the phone couldn't save it. Then nothing has changed, and the user knows.
+ */
+export function act(...actions: Action[]): boolean {
   const mine = current();
-  if (!mine) return;
-  mine.outbox = [...mine.outbox, addToOutbox(mine.userId, action)];
+  if (!mine) return false;
+  try {
+    mine.outbox = [...mine.outbox, ...addToOutbox(mine.userId, actions)];
+  } catch (error) {
+    console.error(error);
+    Alert.alert(
+      'Your change was not saved',
+      'Your phone may be full. Make some room and try again.',
+    );
+    return false;
+  }
   // The older changes are in the view already. With hundreds of them, doing all again would be slow.
-  const state = applyAction(mine.view.state, action);
+  const state = actions.reduce(applyAction, mine.view.state);
   show(mine, { ...mine.view, state, unsent: mine.outbox.length });
   sync();
+  return true;
 }
 
 /** Ask for 50 new songs. The old ones stay until the new ones are here. */

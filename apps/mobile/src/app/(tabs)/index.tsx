@@ -1,25 +1,25 @@
 import type { Track } from '@downbeat/shared';
 import { useFocusEffect, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button } from '@/components/button';
+import { Counter } from '@/components/counter';
 import { Message } from '@/components/message';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Screen } from '@/components/screen';
 import { EXIT_MS, SwipeCard, type Side } from '@/components/swipe-card';
-import { Text } from '@/components/text';
-import { Toast } from '@/components/toast';
+import { ToastArea } from '@/components/toast';
 import { TrackSheet } from '@/components/track-sheet';
 import { topOf } from '@/lib/actions';
 import { describe } from '@/lib/format';
-import { keepReady, useMedia } from '@/lib/media';
+import { useKeepReady } from '@/lib/keep-ready';
+import { useMedia } from '@/lib/media';
 import { usePlayer } from '@/lib/player';
 import { act, askForDeck, getLibrary, sync, useLibrary } from '@/lib/sync';
+import { useTapPause } from '@/lib/tap-pause';
 import { colors, radius, space } from '@/lib/theme';
 
 const AHEAD = 10; // songs that are ready to play
-const RETRY_MS = 30_000;
-const TAP_PAUSE_MS = 400;
 
 type Decision = { track: Track; liked: boolean };
 
@@ -33,7 +33,8 @@ export default function Discover() {
   const [last, setLast] = useState<Decision | null>(null); // can be undone
   const [leaving, setLeaving] = useState<Decision | null>(null); // still flying off the screen
   const [back, setBack] = useState<Decision | null>(null); // came back with Undo
-  const [open, setOpen] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null); // the song whose sheet is open
+  if (openId !== null && openId !== top?.id) setOpenId(null);
   const [height, setHeight] = useState(450);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const small = screenHeight < 700;
@@ -44,46 +45,34 @@ export default function Discover() {
 
   // The cards from the top, and the one before, which can come back.
   const ready = [...deck.slice(place, place + AHEAD), ...deck.slice(Math.max(0, place - 1), place)];
-  const readyIds = ready.map((card) => card.track.id).join();
-  useEffect(() => {
-    if (readyIds === '') return;
-    const load = () => {
-      keepReady(readyIds.split(',').map(Number));
-    };
-    load();
-    const timer = setInterval(load, RETRY_MS); // does nothing when everything is there
-    return () => clearInterval(timer);
-  }, [readyIds, offline]);
+  useKeepReady(
+    'Discover',
+    ready.map((card) => card.track.id),
+  );
 
   /** Decide about the card that the user sees. False if that is not the card on top any more. */
   function decide(track: Track, liked: boolean): boolean {
     const { deck: now } = getLibrary().state;
     if (now?.[topOf(now)]?.track.id !== track.id) return false;
-    act({ type: liked ? 'keep' : 'skip', track }); // saved first, everything below is only for the eye
+    // Saved first, everything below is only for the eye.
+    if (!act({ type: liked ? 'keep' : 'skip', track })) return false;
     setLeaving({ track, liked });
     setLast({ track, liked });
     setBack(null);
-    setOpen(false);
     AccessibilityInfo.announceForAccessibility(
       `${liked ? 'Kept' : 'Skipped'}. ${next ? `Next: ${describe(next)}` : 'That was the last song'}`,
     );
     return true;
   }
 
-  // The next card is on top at once, so the second tap of a double tap would decide about a song
-  // that nobody has seen. Taps count again after a short pause.
-  const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tooSoon = useTapPause();
   function tap(liked: boolean) {
-    if (pause.current !== undefined) return; // and doesn't make the pause any longer
-    pause.current = setTimeout(() => {
-      pause.current = undefined;
-    }, TAP_PAUSE_MS);
-    if (top) decide(top, liked);
+    if (!tooSoon() && top) decide(top, liked);
   }
 
   function undo() {
     if (!last) return;
-    act({ type: 'undoSwipe', trackId: last.track.id });
+    if (!act({ type: 'undoSwipe', trackId: last.track.id })) return;
     setLeaving(null);
     setBack(last);
     setLast(null);
@@ -123,7 +112,7 @@ export default function Discover() {
             height={height}
             comingFrom={back?.track.id === card.track.id ? sideOf(back) : undefined}
             offline={offline}
-            onOpen={() => setOpen(true)}
+            onOpen={() => setOpenId(card.track.id)}
             onDecide={(liked) => decide(card.track, liked)}
           />
         ))}
@@ -134,17 +123,17 @@ export default function Discover() {
           <Button large kind="primary" title="Keep" onPress={() => tap(true)} />
         </View>
       )}
-      <View style={[styles.toast, small && { height: 64 }]}>
-        {canUndo && (
-          <Toast text={`${last.liked ? 'Kept' : 'Skipped'} ${last.track.title}`} onUndo={undo} />
-        )}
-      </View>
-      {open && top && (
+      <ToastArea
+        toast={
+          canUndo ? { text: `${last.liked ? 'Kept' : 'Skipped'} ${last.track.title}`, undo } : null
+        }
+      />
+      {top && openId === top.id && (
         <TrackSheet
           track={top}
           player={player}
           width={screenWidth}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpenId(null)}
         />
       )}
     </Screen>
@@ -152,16 +141,6 @@ export default function Discover() {
 }
 
 const sideOf = (decision: Decision): Side => (decision.liked ? 'right' : 'left');
-
-function Counter({ place, of }: { place: number; of: number }) {
-  return (
-    <View aria-label={`Song ${place} of ${of}`} accessible style={styles.counter}>
-      <Text kind="dataSmall" color="muted" maxFontSizeMultiplier={1.4} style={styles.count}>
-        {place} / {of}
-      </Text>
-    </View>
-  );
-}
 
 function NoCards() {
   const { state, offline, wantsDeck } = useLibrary();
@@ -195,21 +174,9 @@ function NoCards() {
 }
 
 const styles = StyleSheet.create({
-  counter: {
-    justifyContent: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.cardEdge,
-    borderRadius: radius.md,
-  },
-  count: { fontSize: 13, lineHeight: 17 },
   stack: { flex: 1, marginHorizontal: 20 },
   below: { position: 'absolute', borderRadius: radius.xxl },
   second: { left: 8, right: 8, top: 8, bottom: -6, backgroundColor: colors.stack },
   third: { left: 16, right: 16, top: 16, bottom: -12, backgroundColor: colors.stackBack },
   buttons: { flexDirection: 'row', gap: space[3], paddingTop: space[6], paddingHorizontal: 20 },
-  // Always the same height, so the card doesn't change its size when the toast comes.
-  toast: { height: 80, justifyContent: 'center', paddingHorizontal: 20 },
 });

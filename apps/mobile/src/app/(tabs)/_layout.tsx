@@ -28,7 +28,11 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={tab('Discover', DiscoverIcon)} />
-      <Tabs.Screen name="organise" options={tab('Organise', OrganiseIcon, inbox.length)} />
+      <Tabs.Screen
+        name="organise"
+        // Not lazy: it keeps the previews of the kept songs, also before it is opened.
+        options={{ ...tab('Organise', OrganiseIcon, inbox.length), lazy: false }}
+      />
       <Tabs.Screen name="crates" options={tab('Crates', CratesIcon)} />
     </Tabs>
   );

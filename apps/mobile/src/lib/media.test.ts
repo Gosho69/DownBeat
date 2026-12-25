@@ -47,7 +47,8 @@ jest.mock('./api', () => ({ ...jest.requireActual('./api'), api: jest.fn() }));
 
 const mockApi = jest.mocked(api);
 const names = () => [...mockFiles.keys()].sort();
-const ready = (ids: number[]) => act(() => keepReady(ids));
+const ready = (ids: number[], screen = 'Discover', open = true) =>
+  act(() => keepReady(screen, ids, open));
 const status = (code: number) =>
   new Error(`Unable to download a file: response has status ${code}`);
 
@@ -56,7 +57,7 @@ beforeEach(async () => {
   mockToken = 'good';
   mockDownload.mockReset().mockResolvedValue('ID3 sound');
   mockApi.mockReset().mockResolvedValue('{"bpm": 96}');
-  await ready([]);
+  await act(async () => deleteMedia());
 });
 
 test('downloads the songs in order, once, and deletes the ones that are not needed', async () => {
@@ -121,6 +122,31 @@ test('an expired access token is renewed and the download starts again', async (
   expect(names()).toContain('1.mp3');
 });
 
+test('every screen keeps its songs, and the ones of the open screen come first', async () => {
+  await Promise.all([ready([1, 2]), ready([2, 7], 'Organise', false)]); // both at the start
+  expect(mockDownload.mock.calls.map(([path]) => path)).toEqual(
+    [1, 2, 7].map((id) => `/tracks/${id}/preview`),
+  );
+  await ready([2], 'Discover', false);
+  expect(names()).toEqual(['2.json', '2.mp3', '7.json', '7.mp3']);
+  mockDownload.mockClear();
+  await act(() => Promise.all([keepReady('Discover', [4], false), keepReady('Crate', [9], true)]));
+  expect(mockDownload.mock.calls[0][0]).toBe('/tracks/9/preview');
+  await act(async () => deleteMedia());
+  expect(names()).toEqual([]);
+});
+
+test('when the app starts again, the first screen does not delete what the next one needs', async () => {
+  await ready([1]);
+  await ready([7], 'Organise');
+  mockDownload.mockRejectedValue(new Error('No network'));
+  await act(async () => {
+    keepReady('Discover', [], true); // has nothing, so it is done at once
+    await keepReady('Organise', [7], false);
+  });
+  expect(names()).toEqual(['7.json', '7.mp3']);
+});
+
 test('a failed analysis does not stop the preview, and is loaded later', async () => {
   mockApi.mockRejectedValueOnce(new ApiError(503, 'The server is not answering'));
   await ready([1]);
@@ -151,7 +177,7 @@ test('logging out deletes everything, also what is still on its way', async () =
   let arrive = (_: string) => {};
   mockDownload.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
   await act(async () => {
-    const loading = keepReady([1, 2]);
+    const loading = keepReady('Discover', [1, 2], true);
     deleteMedia();
     expect(names()).not.toContain('1.mp3');
     arrive('ID3 sound');
@@ -164,11 +190,12 @@ test('a song that is needed again while it is still loading is not lost', async 
   let arrive = (_: string) => {};
   mockDownload.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
   await act(async () => {
-    const loading = keepReady([1]);
-    keepReady([2]); // swiped away
+    const loading = keepReady('Discover', [1], true);
+    await new Promise(setImmediate);
+    keepReady('Discover', [2], true); // swiped away
     arrive('ID3 sound');
     await new Promise(setImmediate); // now it loads the next song
-    keepReady([1, 2]); // and back with Undo
+    keepReady('Discover', [1, 2], true); // and back with Undo
     arrive('ID3 sound');
     await loading;
   });

@@ -1,5 +1,5 @@
 import type { Analysis, Track } from '@downbeat/shared';
-import { describe as describeSong, titleSize } from './format';
+import { describe as describeSong, titleFont, titleSize } from './format';
 import { bandsFromBars, barsPath } from './waveform';
 
 test('a title is as large as its space allows, and never larger than its longest word', () => {
@@ -46,4 +46,9 @@ test('the bars stand around the middle', () => {
   expect(barsPath([1, 0.5], { step: 5, bar: 3, height: 40, size: 1 })).toBe(
     'M0 0.0h3v40.0h-3zM5 10.0h3v20.0h-3z',
   );
+});
+
+test('a title in letters that Archivo does not have gets another font', () => {
+  expect(titleFont('Café del Año')).toBeNull();
+  expect(titleFont('Късно вечер')).toEqual({ fontFamily: 'IBMPlexSans-SemiBold' });
 });

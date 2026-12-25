@@ -29,11 +29,14 @@ setup-ml: ## Install the audio/ML packages (torch, essentia, demucs, ...)
 # Next and Expo only read .env files in their own folders, so pass on the one value each needs.
 env_value = $$(sed -n 's/^$(1)=//p' .env | tail -1 | sed -e 's/^["'"'"']//' -e 's/["'"'"']$$//')
 
+# Only this Mac can reach the API. For a phone on the same Wi-Fi: make dev API_HOST=0.0.0.0
+API_HOST ?= 127.0.0.1
+
 dev: ## Run API, worker and web app together (Ctrl+C stops all)
 	$(MAKE) -j3 dev-api dev-worker dev-web
 
 dev-api: ## Run the FastAPI server on :8000
-	cd backend && uv run fastapi dev src/downbeat/api/main.py --port 8000
+	cd backend && uv run fastapi dev src/downbeat/api/main.py --host $(API_HOST) --port 8000
 
 dev-worker: ## Run the RQ worker
 	cd backend && uv run python -m downbeat.worker.main

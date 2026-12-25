@@ -1,5 +1,6 @@
 import type { Track } from '@downbeat/shared';
-import { requestFor, topOf, type Action } from './actions';
+import { requestFor, topOf, type Action, type Crate } from './actions';
+import type * as Crates from './crates';
 import type * as SessionStore from './session';
 import type * as Sync from './sync';
 import { openTestDatabase } from './test-database';
@@ -248,6 +249,62 @@ test('a change made during a sync is sent after it and never disappears from the
   expect(inbox()).toEqual([0, 1]);
 });
 
+describe('undo in a crate with songs', () => {
+  const songs = [5, 3, 8, 1];
+  const crate = () => view().state.crates.find(({ id }) => id === 'a');
+  const onServer = () => (server.read('crates') as Crate[]).map((c) => [c.name, ids(c.tracks)]);
+  let crates: typeof Crates;
+
+  beforeEach(async () => {
+    crates = jest.requireActual('./crates');
+    phone.act(...[1, 3].map(keep));
+    phone.act({ type: 'saveCrate', crateId: 'a', name: 'Warm-up' });
+    phone.act(
+      ...songs.map((id) => ({ type: 'addToCrate', crateId: 'a', track: SONGS[id] }) as const),
+    );
+    await phone.sync();
+  });
+
+  test.each([
+    ['after the server has deleted it', online],
+    ['without network', offline],
+  ])('a deleted crate comes back with its songs in order, %s', async (_, connection) => {
+    network = connection;
+    crates.deleteCrate(crate()!);
+    await phone.sync();
+    expect(crate()).toBeUndefined();
+    expect(server.read('crates')).toHaveLength(connection === online ? 0 : 1);
+    expect(inbox().sort()).toEqual([1, 3]); // the liked ones wait again
+
+    phone.act(...crates.restoreCrate(crates.takeDeleted()!));
+    expect(ids(crate()!.tracks)).toEqual(songs);
+    expect(inbox()).toEqual([]);
+    network = online;
+    await phone.sync();
+    expect(onServer()).toEqual([['Warm-up', songs]]);
+    expect(crate()).toMatchObject({ id: 'a', name: 'Warm-up' });
+    expect(ids(crate()!.tracks)).toEqual(songs);
+    expect(crates.takeDeleted()).toBeNull();
+  });
+
+  test('many actions at once are all saved, and sending them changes nothing on the screen', async () => {
+    network = offline;
+    phone.act(...SONGS.map((track) => ({ type: 'addToCrate', crateId: 'a', track }) as const), {
+      type: 'removeFromCrate',
+      crateId: 'a',
+      trackId: 0,
+    });
+    expect(view().unsent).toBe(SONGS.length + 1);
+    const { state } = view();
+    restart();
+    expect(view().state.crates).toEqual(state.crates);
+    network = online;
+    await phone.sync();
+    expect(view().state.crates).toEqual(state.crates);
+    expect(view().unsent).toBe(0);
+  });
+});
+
 test('a refused action is dropped and the next ones are sent', async () => {
   await phone.sync();
   network = (deliver) => {
@@ -285,13 +342,31 @@ test.each([200, 403, 404])(
   },
 );
 
-test('when the phone is full, a sync ends, and the next one makes up for it', async () => {
+test('when the phone is full, a change is not made and the user hears of it', async () => {
   await phone.sync();
   const log = jest.spyOn(console, 'error').mockImplementation();
+  const alert = jest.spyOn(jest.requireActual('react-native').Alert, 'alert').mockImplementation();
+  const before = view();
   const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
     throw new Error('database or disk is full');
   });
+  expect(phone.act(keep(0), keep(1))).toBe(false);
+  expect(view()).toBe(before);
+  expect(alert).toHaveBeenCalledTimes(1);
+  full.mockRestore();
+  log.mockRestore();
+  expect(phone.act(keep(0))).toBe(true);
+  await phone.sync();
+  expect(sent).toEqual(['PUT /swipes/0']);
+});
+
+test('when the phone is full, a sync ends, and the next one makes up for it', async () => {
+  await phone.sync();
+  const log = jest.spyOn(console, 'error').mockImplementation();
   phone.act(keep(0));
+  const full = jest.spyOn(mockDatabase, 'withTransactionSync').mockImplementation(() => {
+    throw new Error('database or disk is full');
+  });
   await phone.sync();
   expect(view().unsent).toBe(1); // the server has it, but the phone could not write that down
   expect(log).toHaveBeenCalled();

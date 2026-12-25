@@ -104,7 +104,8 @@ function withInbox(state: State, more: Track[] = []): State {
   const known = new Set(state.inbox.map((track) => track.id));
   const candidates = [...state.inbox, ...more.filter((track) => !known.has(track.id))];
   const filed = new Set(state.crates.flatMap((crate) => crate.tracks.map((track) => track.id)));
-  const inbox = candidates.filter(({ id }) => state.liked.includes(id) && !filed.has(id));
+  const liked = new Set(state.liked);
+  const inbox = candidates.filter(({ id }) => liked.has(id) && !filed.has(id));
   return { ...state, inbox };
 }
 
