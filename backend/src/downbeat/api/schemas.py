@@ -8,6 +8,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, Str
 
 MAX_ID = 2**31 - 1  # the largest number an id column can hold
 NO_NUL = r"^[^\x00]*$"  # Postgres can't store this character in a text
+# The same, with at least one letter, number, punctuation mark or symbol that can be seen.
+VISIBLE = r"^[^\x00]*[\p{L}\p{N}\p{P}\p{S}][^\x00]*$"
 
 # Lower case, so Ana@mail.com and ana@mail.com are the same account.
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
@@ -101,7 +103,7 @@ class CrateIn(BaseModel):
     # Spaces around the name are removed before the length is checked.
     name: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=VISIBLE),
     ]
 
 
