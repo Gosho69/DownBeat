@@ -135,7 +135,7 @@ backend/        FastAPI app, RQ worker, analysis, mixing, rendering, MixScorer (
 apps/web/       Next.js web studio (forwards /api/* to FastAPI)
 apps/mobile/    Dig, the Expo app for iPhone and Android
 packages/shared TypeScript types shared by web and mobile
-ml/             data and training scripts, a Colab check, configs, manifests and reports (no audio)
+ml/             Colab notebooks, data manifests, training configs and reports (no audio)
 tools/          Mixxx controller logger for recording training transitions
 ```
 
