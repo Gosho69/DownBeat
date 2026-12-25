@@ -10,15 +10,15 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from downbeat.api.deps import CurrentUser, Db, Id, VisibleTrack
+from downbeat.api.deps import CurrentUser, Db, Id, UsableTrack
 from downbeat.api.schemas import CrateIn, CrateOut
 from downbeat.db.models import Crate, CrateTrack
 
 router = APIRouter(prefix="/crates", tags=["crates"])
 
-# GET /crates sends everything at once, so it must not grow forever.
-MAX_CRATES = 100  # per user
-MAX_TRACKS = 500  # per crate
+# GET /crates sends everything at once, about 3 MB when all crates are full.
+MAX_CRATES = 50  # per user
+MAX_TRACKS = 200  # per crate
 
 
 @router.get("")
@@ -57,7 +57,7 @@ def delete_crate(crate_id: UUID, db: Db, user: CurrentUser) -> None:
 
 
 @router.put("/{crate_id}/tracks/{track_id}", status_code=204)
-def add_track(crate_id: UUID, track: VisibleTrack, db: Db, user: CurrentUser) -> None:
+def add_track(crate_id: UUID, track: UsableTrack, db: Db, user: CurrentUser) -> None:
     """Put a track into a crate. It doesn't have to be liked."""
     # Locks the crate until the commit, for the count below and so nobody deletes it meanwhile.
     own_crate = select(Crate.id).where(Crate.id == crate_id, Crate.user_id == user.id)
