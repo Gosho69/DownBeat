@@ -1,6 +1,7 @@
 """Endpoints for admins. Make an account admin with: uv run downbeat make-admin <email>"""
 
 from fastapi import APIRouter, Depends
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from downbeat.api.deps import Db, VisibleTrack, require_admin
@@ -20,8 +21,13 @@ def list_jobs(db: Db) -> list[TrackOut]:
 
 @router.post("/tracks/{track_id}/reanalyse", status_code=202)
 def reanalyse(track: VisibleTrack, db: Db) -> TrackOut:
-    track.status = "queued"
-    track.error = None
-    db.commit()
-    enqueue_analysis(track.id)
+    before = track.status, track.error
+    track.status, track.error = "queued", None
+    db.commit()  # before queueing, or the worker could skip the track because it is still ready
+    try:
+        enqueue_analysis(track.id)
+    except RedisError:  # a ready track must stay usable when its analysis is not repeated
+        track.status, track.error = before
+        db.commit()
+        raise
     return track

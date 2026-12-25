@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -28,6 +30,25 @@ def test_email_is_unique_in_any_case(api):
 @pytest.mark.parametrize("change", [{"password": "short"}, {"email": "no-at-sign"}])
 def test_register_checks_the_input(api, change):
     assert api().post("/auth/register", json=ANA | change).status_code == 422
+
+
+def test_wrong_input_is_not_sent_back(api):
+    for password in ("secret", "\ud800 half a character"):
+        # JSON can hold half a character, but UTF-8, which we answer in, cannot.
+        body = json.dumps(ANA | {"password": password})
+        response = api().post(
+            "/auth/register", content=body, headers={"Content-Type": "application/json"}
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "password"]
+        assert password not in response.text
+
+
+def test_a_huge_request_is_refused(api):
+    # The body comes in parts and without a length, so only counting them helps.
+    parts = (b"x" * 10_000 for _ in range(20))
+    headers = {"Content-Type": "application/json"}
+    assert api().post("/auth/login", content=parts, headers=headers).status_code == 413
 
 
 def test_nobody_can_register_as_admin(api):
