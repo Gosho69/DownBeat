@@ -1,14 +1,17 @@
 import { Tabs } from 'expo-router/js-tabs';
+import { useEffect } from 'react';
 import type { ColorValue } from 'react-native';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CratesIcon, DiscoverIcon, OrganiseIcon } from '@/components/icons';
 import { Text } from '@/components/text';
+import { deleteMedia } from '@/lib/media';
 import { useLibrary, useSync } from '@/lib/sync';
 import { colors } from '@/lib/theme';
 
 export default function TabsLayout() {
   useSync();
+  useEffect(() => deleteMedia, []); // when the user logs out
   const { inbox } = useLibrary().state;
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 26); // phones without a home bar get the same look

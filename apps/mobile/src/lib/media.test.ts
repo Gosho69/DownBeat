@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { api, ApiError } from './api';
-import { keepReady, useMedia } from './media';
+import { deleteMedia, keepReady, useMedia } from './media';
 
 let mockFiles: Map<string, string>; // the cache folder
-const mockDownload = jest.fn<Promise<void>, [string, string]>(); // of a preview, with its token
+const mockDownload = jest.fn<Promise<string>, [string, string]>(); // of a preview, with its token
 
 jest.mock('expo-file-system', () => {
   class File {
@@ -17,8 +17,8 @@ jest.mock('expo-file-system', () => {
       options: { headers: { Authorization: string } },
     ) {
       mockFiles.set(file.name, 'half');
-      await mockDownload(url.replace(/^http:\/\/[^/]+/, ''), options.headers.Authorization);
-      mockFiles.set(file.name, 'sound');
+      const path = url.replace(/^http:\/\/[^/]+/, '');
+      mockFiles.set(file.name, await mockDownload(path, options.headers.Authorization));
     }
     get uri() {
       return `file:///${this.name}`;
@@ -27,6 +27,7 @@ jest.mock('expo-file-system', () => {
       return mockFiles.has(this.name);
     }
     text = async () => mockFiles.get(this.name);
+    bytes = async () => new TextEncoder().encode(mockFiles.get(this.name));
     write = async (text: string) => void mockFiles.set(this.name, text);
     delete = () => void mockFiles.delete(this.name);
     moveSync(to: File) {
@@ -53,7 +54,7 @@ const status = (code: number) =>
 beforeEach(async () => {
   mockFiles = new Map();
   mockToken = 'good';
-  mockDownload.mockReset().mockResolvedValue();
+  mockDownload.mockReset().mockResolvedValue('ID3 sound');
   mockApi.mockReset().mockResolvedValue('{"bpm": 96}');
   await ready([]);
 });
@@ -86,8 +87,11 @@ test('half a download is not used, and does not stop the next song', async () =>
   expect(result.current.preview).toBe('file:///1.mp3');
 });
 
-test('a song without a preview says so and is not asked for again', async () => {
-  mockDownload.mockRejectedValue(status(404));
+test.each([
+  ['iOS', 'response has status 404'],
+  ['Android', 'response has status: 404'],
+])('a song without a preview says so and is not asked for again on %s', async (_, message) => {
+  mockDownload.mockRejectedValue(new Error(`Unable to download a file: ${message}`));
   await ready([404]);
   await ready([404]);
   expect(mockDownload).toHaveBeenCalledTimes(1);
@@ -110,8 +114,64 @@ test('an expired access token is renewed and the download starts again', async (
   });
   mockDownload.mockImplementation(async (_, header) => {
     if (header === 'Bearer old') throw status(401);
+    return 'ID3 sound';
   });
   await ready([1]);
   expect(mockDownload.mock.calls.map(([, header]) => header)).toEqual(['Bearer old', 'Bearer new']);
   expect(names()).toContain('1.mp3');
+});
+
+test('a failed analysis does not stop the preview, and is loaded later', async () => {
+  mockApi.mockRejectedValueOnce(new ApiError(503, 'The server is not answering'));
+  await ready([1]);
+  const { result } = await renderHook(() => useMedia(1));
+  expect(result.current).toEqual({ analysis: null, preview: 'file:///1.mp3', missing: false });
+  await ready([1]);
+  expect(result.current.analysis).toEqual({ bpm: 96 });
+  expect(mockDownload).toHaveBeenCalledTimes(1);
+});
+
+test('the login page of a hotel Wi-Fi is not saved as a song', async () => {
+  mockDownload.mockResolvedValueOnce('<html>');
+  await ready([1]);
+  expect(names()).not.toContain('1.mp3');
+  await ready([1]);
+  expect(names()).toContain('1.mp3');
+});
+
+test('files that the phone has deleted are downloaded again', async () => {
+  await ready([1]);
+  mockFiles.clear();
+  await ready([1]);
+  expect(names()).toEqual(['1.json', '1.mp3']);
+});
+
+test('logging out deletes everything, also what is still on its way', async () => {
+  await ready([1]);
+  let arrive = (_: string) => {};
+  mockDownload.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  await act(async () => {
+    const loading = keepReady([1, 2]);
+    deleteMedia();
+    expect(names()).not.toContain('1.mp3');
+    arrive('ID3 sound');
+    await loading;
+  });
+  expect(names()).toEqual([]);
+});
+
+test('a song that is needed again while it is still loading is not lost', async () => {
+  let arrive = (_: string) => {};
+  mockDownload.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+  await act(async () => {
+    const loading = keepReady([1]);
+    keepReady([2]); // swiped away
+    arrive('ID3 sound');
+    await new Promise(setImmediate); // now it loads the next song
+    keepReady([1, 2]); // and back with Undo
+    arrive('ID3 sound');
+    await loading;
+  });
+  const { result } = await renderHook(() => useMedia(1));
+  expect(result.current.preview).toBe('file:///1.mp3');
 });

@@ -20,6 +20,7 @@ const listeners = new Set<() => void>();
 
 let media = new Map<number, Media>(); // of the wanted songs
 let wanted: number[] = [];
+let complete = new Set<number>(); // songs with everything that the server has
 let failed = new Set<number>();
 let working = false;
 
@@ -27,45 +28,63 @@ let working = false;
 export async function keepReady(trackIds: number[]) {
   wanted = trackIds;
   failed = new Set(); // whatever went wrong before gets another chance
-  deleteOthers();
   if (working) return; // the loop below goes on with the new list
   working = true;
   try {
-    for (let next = nextSong(); next !== undefined; next = nextSong()) {
-      try {
-        await load(next);
-      } catch {
-        failed.add(next);
-      }
-    }
+    folder.create({ intermediates: true, idempotent: true });
+    forgetLost();
+    for (let next = nextSong(); next !== undefined; next = nextSong()) await load(next);
+    deleteOthers();
+  } catch (error) {
+    console.error(error); // the phone doesn't let us use the folder
   } finally {
     working = false;
   }
 }
 
+/** After logging out nothing is needed. */
+export function deleteMedia() {
+  wanted = [];
+  try {
+    folder.create({ intermediates: true, idempotent: true });
+    deleteOthers();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 function nextSong(): number | undefined {
-  return wanted.find((id) => {
-    const { preview, missing } = media.get(id) ?? NOTHING;
-    return !preview && !missing && !failed.has(id);
-  });
+  return wanted.find((id) => !complete.has(id) && !failed.has(id));
+}
+
+/** The phone may empty the cache folder at any time to make room. */
+function forgetLost() {
+  for (const id of complete) {
+    if (media.get(id)?.missing || previewFile(id).exists) continue;
+    complete.delete(id);
+    media.delete(id);
+  }
 }
 
 function deleteOthers() {
-  folder.create({ intermediates: true, idempotent: true });
   for (const file of folder.list()) {
     if (!wanted.includes(parseInt(file.name))) file.delete(); // names are like 12.mp3
   }
   media = new Map([...media].filter(([id]) => wanted.includes(id)));
+  complete = new Set([...complete].filter((id) => wanted.includes(id)));
 }
 
+/** The sound and the waveform don't need each other. If one of them fails, the other one counts. */
 async function load(id: number) {
-  update(id, { analysis: await loadAnalysis(id) });
-  const preview = await loadPreview(id);
-  update(id, { preview, missing: preview === null });
+  const results = await Promise.allSettled([
+    loadPreview(id).then((preview) => update(id, { preview, missing: preview === null })),
+    loadAnalysis(id).then((analysis) => update(id, { analysis })),
+  ]);
+  const good = results.every(({ status }) => status === 'fulfilled');
+  (good ? complete : failed).add(id);
 }
 
 function update(id: number, change: Partial<Media>) {
-  if (!wanted.includes(id)) return; // swiped away meanwhile
   media.set(id, { ...(media.get(id) ?? NOTHING), ...change });
   listeners.forEach((listener) => listener());
 }
@@ -87,7 +106,7 @@ async function loadAnalysis(id: number): Promise<Analysis | null> {
 }
 
 async function loadPreview(id: number): Promise<string | null> {
-  const file = new File(folder, `${id}.mp3`);
+  const file = previewFile(id);
   if (file.exists) return file.uri;
   const part = partOf(file);
   const download = () =>
@@ -105,8 +124,16 @@ async function loadPreview(id: number): Promise<string | null> {
     if (statusOf(error) === 404) return null;
     throw error;
   }
+  if (!isMp3(await part.bytes())) throw new Error('Something else answered');
   part.moveSync(file, { overwrite: true });
   return file.uri;
+}
+
+const previewFile = (id: number) => new File(folder, `${id}.mp3`);
+
+/** The login page of a hotel Wi-Fi is no song. An MP3 starts with "ID3" or with eleven 1 bits. */
+function isMp3([first, second]: Uint8Array): boolean {
+  return (first === 0x49 && second === 0x44) || (first === 0xff && second >= 0xe0);
 }
 
 /** A file gets its real name only when it is complete, so half a song is never used. */
