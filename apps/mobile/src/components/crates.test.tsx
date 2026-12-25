@@ -1,21 +1,29 @@
 import type { Track } from '@downbeat/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Component } from 'react';
+import { Component, createContext, useContext } from 'react';
+import { AccessibilityInfo, Alert } from 'react-native';
+import Discover from '@/app/(tabs)/index';
 import CratePage from '@/app/(tabs)/crates/[id]';
 import Crates from '@/app/(tabs)/crates/index';
 import Organise from '@/app/(tabs)/organise';
 import type { Action } from '@/lib/actions';
+import { keepReady } from '@/lib/media';
 import { usePlayer } from '@/lib/player';
 import { setSession } from '@/lib/session';
 import { act as change, getLibrary, logOut, sync } from '@/lib/sync';
 
 let mockId = '';
+const mockFocus = createContext(true); // is this tab the open one?
+const mockUseContext = useContext;
 const mockRouter = { navigate: jest.fn(), dismissTo: jest.fn() };
 jest.mock('expo-router', () => ({
   Link: 'Text',
-  useIsFocused: () => true,
-  useFocusEffect: (effect: () => void) =>
-    jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
+  useIsFocused: () => mockUseContext(mockFocus),
+  useFocusEffect: (effect: () => void) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    const focused = mockUseContext(mockFocus);
+    useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+  },
   useLocalSearchParams: () => ({ id: mockId }),
   useRouter: () => mockRouter,
 }));
@@ -65,6 +73,7 @@ async function name(text: string, save: string) {
 
 beforeEach(async () => {
   jest.useFakeTimers();
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
   globalThis.fetch = jest.fn(async () => new Response('[]')) as unknown as typeof fetch;
   const user = { id: 1, email: 'a@b.c', role: 'user' };
   setSession({ accessToken: 'a', refreshToken: 'r', user });
@@ -163,6 +172,9 @@ describe('organise', () => {
     await render(<Organise />);
     await press('c1, 500 tracks');
     expect(screen.getByText(/c1 is full/)).toBeOnTheScreen();
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith(
+      expect.stringContaining('c1 is full'),
+    );
     await press('New crate');
     await name('One more', 'Create and add the song');
     expect(screen.getByText(/at most 100 crates/)).toBeOnTheScreen();
@@ -177,6 +189,148 @@ describe('organise', () => {
     expect(mockToggle).toHaveBeenCalledTimes(1);
     await press(/^a/);
     expect(usePlayer).toHaveBeenLastCalledWith('2.mp3', true, true);
+  });
+});
+
+test('the tiles stay where they are while a card flies to a crate that is now full', async () => {
+  const house = (id: number): Track => ({ ...song(id), genre: 'house', bpm: 120 });
+  change(crate('a'), crate('b'));
+  change(
+    ...range(100, 598).map((id): Action => ({
+      type: 'addToCrate',
+      crateId: 'b',
+      track: house(id),
+    })),
+  );
+  change({ type: 'keep', track: house(1) }, keep(2));
+  await render(<Organise />);
+  const names = () =>
+    screen
+      .getAllByRole('button', { name: /^[ab],/ })
+      .map((tile) => tile.props.accessibilityLabel[0]);
+  expect(names()).toEqual(['b', 'a']);
+  await press(/^b/);
+  expect(names()).toEqual(['b', 'a']);
+  await pause();
+  expect(names()).toEqual(['a', 'b']);
+});
+
+describe('when a sync takes the song away', () => {
+  const skip = (id: number): Action => ({ type: 'skip', track: song(id) }); // as from another phone
+
+  test('the new crate does not get the next song instead', async () => {
+    change(keep(1), keep(2));
+    await render(<Organise />);
+    await press('New crate');
+    await act(async () => void change(skip(1)));
+    await name('Warm-up', 'Create and add the song');
+    expect(crates()).toEqual([]);
+    expect(inbox()).toEqual([2]);
+    expect(screen.getByText('Song 1 isn’t waiting any more')).toBeOnTheScreen();
+  });
+
+  test('its sheet closes, and stays closed when the song is back', async () => {
+    change(keep(1), keep(2));
+    await render(<Organise />);
+    await press('Song 1');
+    expect(screen.getByLabelText('Close')).toBeOnTheScreen();
+    await act(async () => void change(skip(1)));
+    expect(screen.queryByLabelText('Close')).toBeNull();
+    await act(async () => void change(keep(1), skip(2)));
+    expect(button('Song 1')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+
+  test('in the list too', async () => {
+    change(keep(1));
+    await render(<Organise />);
+    await press('Show all songs as a list');
+    await press('Select all');
+    await press('Move to crate');
+    await act(async () => void change(skip(1)));
+    await act(async () => void change(keep(1)));
+    expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+
+  test('and in a crate, where it does not play again by itself either', async () => {
+    change(crate('a'), add('a', 1), add('a', 2));
+    mockId = 'a';
+    await render(<CratePage />);
+    await press('Play Song 1');
+    await press('Song 1');
+    expect(screen.getByLabelText('Close')).toBeOnTheScreen();
+    await act(async () => void change({ type: 'removeFromCrate', crateId: 'a', trackId: 1 }));
+    await act(async () => void change(add('a', 1)));
+    expect(screen.queryByLabelText('Close')).toBeNull();
+    expect(usePlayer).toHaveBeenLastCalledWith(null, true, undefined);
+  });
+});
+
+describe('the tabs together', () => {
+  const Focus = mockFocus.Provider;
+
+  test('only the open one plays, also when the others stay alive behind it', async () => {
+    change(keep(1), crate('a'), add('a', 2));
+    mockId = 'a';
+    const tabs = (open: number) => (
+      <>
+        {[Discover, Organise, CratePage].map((Page, i) => (
+          <Focus key={i} value={i === open}>
+            <Page />
+          </Focus>
+        ))}
+      </>
+    );
+    const { rerender } = await render(tabs(0));
+    for (const open of [1, 2, 0]) {
+      jest.mocked(usePlayer).mockClear();
+      await rerender(tabs(open));
+      const mayPlay = jest
+        .mocked(usePlayer)
+        .mock.calls.slice(-3)
+        .map(([, active]) => active);
+      expect(mayPlay).toEqual([0, 1, 2].map((i) => i === open));
+    }
+  });
+
+  test('Organise keeps the current song, the next ones up to 30 and the last filed one', async () => {
+    change(...range(1, 40).map(keep), crate('a'));
+    await render(<Organise />);
+    expect(keepReady).toHaveBeenLastCalledWith('Organise', range(1, 30), true);
+    await press('Later');
+    expect(keepReady).toHaveBeenLastCalledWith('Organise', range(2, 31), true);
+    await pause();
+    await press(/^a/);
+    expect(keepReady).toHaveBeenLastCalledWith('Organise', [...range(3, 32), 2], true);
+  });
+
+  test('a crate keeps the songs around the rows on the screen, and the chosen one', async () => {
+    change(crate('a'), ...range(1, 100).map((id) => add('a', id)));
+    mockId = 'a';
+    await render(<CratePage />);
+    expect(keepReady).toHaveBeenLastCalledWith('Crate', range(1, 20), true);
+    await press('Play Song 3');
+    await fireEvent(screen.getByText('Song 1'), 'viewableItemsChanged', {
+      viewableItems: [{ index: 47 }],
+    });
+    const near = [3, ...range(41, 60), ...range(31, 40)];
+    expect(keepReady).toHaveBeenLastCalledWith('Crate', near, true);
+  });
+
+  test('undo is gone after a visit to another tab', async () => {
+    change(keep(1), keep(2), crate('a'));
+    const organise = (open: boolean) => (
+      <Focus value={open}>
+        <Organise />
+      </Focus>
+    );
+    const { rerender } = await render(organise(true));
+    await press(/^a/);
+    expect(button('Undo')).toBeOnTheScreen();
+    await rerender(organise(false));
+    await rerender(organise(true));
+    expect(screen.queryByText('Undo')).toBeNull();
+    expect(crates()).toEqual([['a', [1]]]);
   });
 });
 
@@ -210,6 +364,21 @@ describe('list view', () => {
     expect(crates()).toEqual([['Everything', [1, 2, 3]]]);
   });
 
+  test('says that 501 songs are too many for a new crate, and keeps the name', async () => {
+    change(...range(1, 501).map(keep));
+    await render(<Organise />);
+    await press('Show all songs as a list');
+    await press('Select all');
+    await press('Move to crate');
+    await press('New crate');
+    await name('Everything', 'Create and move');
+    expect(
+      screen.getByText('A crate holds at most 500 tracks. You selected 501.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Name').props.value).toBe('Everything');
+    expect(crates()).toEqual([]);
+  });
+
   test('moves nothing when there is not enough room for all', async () => {
     change(keep(1), keep(2), crate('a'), ...range(1000, 1498).map((id) => add('a', id)));
     await render(<Organise />);
@@ -231,14 +400,65 @@ describe('crates', () => {
     expect(button('Warm-up, 0 tracks')).toBeOnTheScreen();
   });
 
-  test('a crate is renamed, and its songs can be removed and put back', async () => {
+  test('two quick taps on save make one crate', async () => {
+    await render(<Crates />);
+    await press('New crate');
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'Warm-up');
+    const { onClick } = button('Create crate').props;
+    const event = { stopPropagation: () => {}, nativeEvent: {} };
+    await act(async () => {
+      onClick(event);
+      onClick(event);
+    });
+    expect(crates()).toEqual([['Warm-up', []]]);
+  });
+
+  test('undo of a delete checks the limit again', async () => {
+    change(crate('a'), add('a', 1));
+    mockId = 'a';
+    await render(<CratePage />);
+    await press('Delete');
+    await screen.unmount();
+    await render(<Crates />);
+    await act(async () => void change(...range(1, 100).map((i) => crate(`c${i}`))));
+    await press('Undo');
+    expect(screen.getByText(/at most 100 crates/)).toBeOnTheScreen();
+    expect(crates()).toHaveLength(100);
+  });
+
+  test('a crate that filled up meanwhile does not take a removed song back', async () => {
+    change(crate('a'), add('a', 1));
+    mockId = 'a';
+    await render(<CratePage />);
+    await press('Remove Song 1');
+    await act(async () => void change(...range(1000, 1499).map((id) => add('a', id))));
+    await press('Undo');
+    expect(screen.getByText(/a is full/)).toBeOnTheScreen();
+  });
+
+  test('when the phone is full, the page does not say that the crate was deleted', async () => {
+    change(crate('a'), add('a', 1));
+    mockId = 'a';
+    await render(<CratePage />);
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+    jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
+    jest.spyOn(JSON, 'stringify').mockImplementationOnce(() => {
+      throw new Error('database or disk is full');
+    });
+    await press('Delete');
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    expect(crates()).toEqual([['a', [1]]]);
+  });
+
+  test('a crate is renamed, and its songs can be removed and come back', async () => {
     change(crate('a'), add('a', 1), add('a', 2), add('a', 3));
     mockId = 'a';
     await render(<CratePage />);
     await press('Remove Song 2');
     expect(crates()).toEqual([['a', [1, 3]]]);
     await press('Undo');
-    expect(crates()).toEqual([['a', [1, 2, 3]]]);
+    expect(crates()).toEqual([['a', [1, 3, 2]]]); // a song is always added at the end
     await fireEvent(button('Song 3'), 'accessibilityAction', {
       nativeEvent: { actionName: 'remove' },
     });
