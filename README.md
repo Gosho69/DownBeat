@@ -88,10 +88,17 @@ file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 
 ## Train MixScorer
 
-MixScorer learns from pairs: a good mix and the same mix with one mistake. It needs the
-analysed library and the packages from `make setup-ml`. The real DJ transitions also need the
-Mixotic tracks (`make mixotic-survey`, `make mixotic-sources`). Without them it only trains on
-mixes of the library songs.
+MixScorer learns from pairs: a good mix and the same mix with one mistake. It needs the packages
+from `make setup-ml` and the analysed library (see Database). The real DJ transitions also need
+the Mixotic tracks. Download them before `make analyse-all`. Without them it only trains on mixes
+of the library songs.
+
+```bash
+cd backend
+uv run python ../ml/scripts/mixotic_find_sources.py --mixes 1-297 --download-only
+```
+
+Then, from the main folder:
 
 ```bash
 make clips          # good and broken versions of every transition (hours)
@@ -100,11 +107,13 @@ make scorer         # train, results on the val split
 make scorer-final   # once at the end: test split, report in ml/reports/, model in models/
 ```
 
-The settings are in `ml/configs/scorer_v1.toml`.
+The settings are in `ml/configs/scorer_v1.toml`. The final run of version 1 is done and its report
+is in `ml/reports/mixscorer-v1/`, so `make scorer-final` refuses to run again.
 
 **Version 1 was trained on clips made before the bass rule in `mixing/rules.py`.** With that rule,
-`make clips` picks some other mixes and deletes the clips that no longer belong. So don't run it
-again unless you also want new embeddings, a new listening check and a new training.
+`make clips` picks some other mixes, replaces `training_clips.csv` and deletes the clips that no
+longer belong. To get the clips of version 1, run it at commit `c76e542`. New clips need new
+embeddings, a new listening check and a new training.
 
 ## Test and lint
 
@@ -123,7 +132,7 @@ backend/        FastAPI app, RQ worker, analysis, mixing, rendering, MixScorer (
 apps/web/       Next.js web studio (forwards /api/* to FastAPI)
 apps/mobile/    Dig, the Expo app for iPhone and Android
 packages/shared TypeScript types shared by web and mobile
-ml/             data and training scripts, configs, manifests and reports (no audio)
+ml/             data and training scripts, a Colab check, configs, manifests and reports (no audio)
 tools/          Mixxx controller logger for recording training transitions
 ```
 

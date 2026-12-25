@@ -143,5 +143,5 @@ scorer: ## Train MixScorer and show the results on the val split
 scorer-final: ## Train, test and save the final MixScorer (once, at the end)
 	cd backend && uv run python ../ml/scripts/train_scorer.py --final
 
-models: ## Download trained model files (from week 15)
-	@echo "No models released yet. MixScorer v1 is planned for week 15."
+models: ## Download trained model files (not released yet)
+	@echo "No models released yet. MixScorer v1 is trained, but its file is not on GitHub Releases."

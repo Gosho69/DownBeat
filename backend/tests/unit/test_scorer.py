@@ -25,7 +25,7 @@ CONFIG = {
     "mistakes": ["beats", "key"],
     "clearly_heard": ["beats"],
     "input": {"layer": 9, "clips": ["mix", "exit"], "keep_parts": False, "numbers": ["length_s"]},
-    "model": {"hidden": [16], "dropout": 0.0},
+    "model": {"hidden": [16], "dropout": 0.2},
     "training": {"learning_rate": 0.01, "weight_decay": 0.01, "batch": 16, "epochs": 30,
                  "patience": 5, "seeds": [0, 1]},
 }  # fmt: skip
@@ -124,6 +124,8 @@ def test_table_has_every_mistake_and_genre():
     assert set(result) == {"all", "beats", "key", "genre edm", "genre pop"}
     assert [result[k]["accuracy"] for k in ("all", "beats", "key")] == [0.5, 1, 0]
     assert result["beats"]["pairs"] == 12
+    dj = [r | {"source": "mixotic"} for r in rows]
+    assert "genre mixotic" in scorer_metrics.table([score], dj, pairs)
 
 
 def test_a_good_mix_can_win_its_pair_and_lose_to_other_songs():
@@ -220,8 +222,9 @@ def test_settings_are_compared_on_the_val_split_only(monkeypatch):
     assert results[-1]["val_loss"] == round(1 / 12, 4)
 
 
-def test_the_whole_final_run(tmp_path, monkeypatch):
-    rows = make_rows(120)
+def test_the_whole_final_run(tmp_path, monkeypatch, capsys):
+    # One val group less, so the val and the test split have a different number of pairs.
+    rows = [r for r in make_rows(120) if r["group"] != "g4"]
     write_csv(tmp_path / "clips.csv", rows)
     rng = np.random.default_rng(0)
     for r in rows:
@@ -248,16 +251,25 @@ def test_the_whole_final_run(tmp_path, monkeypatch):
     train = train_scorer.train
 
     def watched(x, rows, train_pairs, val_pairs, config, seed):
-        trained.append((train_pairs, val_pairs))
-        return train(x, rows, train_pairs, val_pairs, config, seed)
+        model, history = train(x, rows, train_pairs, val_pairs, config, seed)
+        trained.append((train_pairs, val_pairs, min(h["val"] for h in history)))
+        return model, history
 
     monkeypatch.setattr(train_scorer, "train", watched)
+    monkeypatch.setattr("sys.argv", ["train_scorer.py", "--config", str(config)])
+    train_scorer.main()
+    printed = capsys.readouterr().out
+    assert "38 pairs)" in printed and "40 pairs)" not in printed  # only the val split
+    trained.clear()
     monkeypatch.setattr("sys.argv", ["train_scorer.py", "--final", "--config", str(config)])
     train_scorer.main()
     metrics = json.loads((tmp_path / "report" / "metrics.json").read_text())
-    for train_pairs, val_pairs in trained:
+    for train_pairs, val_pairs, _ in trained:
         assert {rows[i]["split"] for p in train_pairs for i in p} == {"train"}
         assert {rows[i]["split"] for p in val_pairs for i in p} == {"val"}
+    assert metrics["saved_run"]["seed"] == np.argmin([loss for *_, loss in trained[:3]])
+    learned = [{rows[broken]["kind"] for _, broken in pairs} for pairs, *_ in trained]
+    assert learned.count({"beats"}) == 3  # the model of the clearly heard mistakes
     result = metrics["MixScorer"]
     assert result["all"]["accuracy"] > 0.8
     assert result["all"]["pairs"] == len(train_scorer.pairs_of(rows, "test")) == 40
@@ -346,6 +358,20 @@ def test_extraction_goes_on_after_a_stop_and_a_bad_clip(tmp_path, monkeypatch):
     (tmp_path / "a1.mp3").unlink()
     with pytest.raises(SystemExit, match="1 clips are not in"):
         clip_features.main()
+
+
+def test_a_gpu_with_wrong_numbers_is_refused(monkeypatch):
+    off = {"cpu": 0.0, "good": 0.001, "bad": 0.5}
+
+    def fake_embed(clips, device):
+        result = np.ones((1, 4, 2, muq.SIZE))
+        result[..., ::2] += off[device]
+        return result
+
+    monkeypatch.setattr(clip_features, "embed", fake_embed)
+    clip_features.check_device(np.zeros(MODEL_SR), "good")
+    with pytest.raises(SystemExit, match="other numbers"):
+        clip_features.check_device(np.zeros(MODEL_SR), "bad")
 
 
 def test_a_value_too_large_for_the_file_is_an_error(tmp_path):

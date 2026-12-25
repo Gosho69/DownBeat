@@ -37,6 +37,9 @@ def interval(values: np.ndarray, rows: list[dict], pairs: list[tuple[int, int]])
 
     Mixes with a song in common are alike, so songs are drawn, not single mixes. A pair counts
     as often as its two songs were drawn, one count times the other.
+
+    If every pair is won, the interval is 1 to 1. That is no certainty: with 54 of 54 pairs won,
+    the real accuracy can still be 0.93, or a bit less because songs are shared.
     """
     names = [(rows[i]["song_a"], rows[i]["song_b"]) for _, i in pairs]
     songs, places = np.unique(np.array(names), return_inverse=True)
@@ -121,10 +124,10 @@ def rule_scores(rows: list[dict]) -> np.ndarray:
     """B0's score of every mix, from the analyses in data/analysis/.
 
     Only use by_mistake() on it, because one number for all would be decided by how the pairs
-    were made. B0 only knows the plan. It can't hear
-    shifted beats, a wrong speed or two basses, so there both mixes have the same score and it
-    gets 0.5. On key, vocals and phrase it is nearly perfect because its own rules chose the
-    good mixes (see best_mix() and is_clean()). That says nothing about how good B0 is.
+    were made. B0 only knows the plan. It can't hear shifted beats, a wrong speed or two basses,
+    so there both mixes have the same score and it gets 0.5. On key, vocals and phrase it is
+    nearly perfect because its own rules chose the good mixes (see best_mix() and is_clean()).
+    That says nothing about how good B0 is.
     """
     files = {(s["mix_number"], s["position"]): s["file"] for s in read_csv(SOURCES)}
     tracks: dict[str, Analysis] = {}

@@ -186,7 +186,7 @@ def some_songs(rows: list[dict], pairs: list, share: float) -> list:
     songs = [(rows[good]["song_a"], rows[good]["song_b"]) for good, _ in pairs]
     names = sorted(set(songs))
     np.random.default_rng(0).shuffle(names)
-    kept = set(map(tuple, names[: round(share * len(names))]))
+    kept = set(names[: round(share * len(names))])
     return [p for p, s in zip(pairs, songs, strict=True) if s in kept]
 
 
@@ -289,7 +289,7 @@ def make_plots(histories: list, tables: dict[str, dict]) -> None:
     ax.set(yticks=np.arange(len(names)) + 0.4 - height / 2, yticklabels=names, xlim=(0, 1),
            xlabel="share of pairs where the good mix wins (0.5 is guessing)")  # fmt: skip
     ax.invert_yaxis()
-    ax.legend(loc="lower left")
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncols=len(tables))
     fig.savefig(REPORT / "accuracy.png", dpi=150, bbox_inches="tight")
 
 
