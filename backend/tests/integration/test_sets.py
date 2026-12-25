@@ -140,6 +140,7 @@ def is_exported(client, set_id):
 
 
 def test_three_songs_become_one_file(api, add_track, run_jobs, data_dir):
+    pytest.importorskip("python_stretch")
     client = api("ana")
     songs = [add_track("One", bars=64), add_track("Two", owner="ana", bars=64, bpm=164.0)]
     songs.append(add_track("Three", bars=64))
