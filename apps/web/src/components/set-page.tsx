@@ -118,14 +118,15 @@ function hasLostFocus(): boolean {
 function SetView({ set, onDelete }: { set: DjSet; onDelete: () => void }) {
   const client = useQueryClient();
   const [error, setError] = useState<Error | null>(null);
+  const [message, setMessage] = useState(''); // for screen readers: what a click changed
   const [undo, setUndo] = useState<{ title: string; songs: Track[] } | null>(null);
   const [edit] = useState(() =>
     createSetEdits(client, set.id, (error) => {
       setError(error);
+      setMessage(''); // the change was not saved
       setUndo(null); // only the last change can be undone, and only if it was saved
     }),
   );
-  const [message, setMessage] = useState(''); // for screen readers: what a click changed
   const locked = isLocked(set);
   const action = mainAction(set);
 
