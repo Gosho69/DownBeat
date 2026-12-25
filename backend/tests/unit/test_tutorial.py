@@ -1,3 +1,5 @@
+import pytest
+
 from downbeat.mixing import build_variants
 from downbeat.mixing.plan import MixPlan
 from downbeat.mixing.techniques import TECHNIQUES
@@ -65,3 +67,15 @@ def test_every_technique_can_be_explained(track):
         for length in technique.lengths:
             text = steps(track(), track(), name, length)
             assert sum("PLAY/PAUSE" in s for s in text) == 1
+
+
+@pytest.mark.parametrize("technique", ["echo_out", "filter_drop"])
+@pytest.mark.parametrize("lead_beats", [15.998, 16.0, 16.67])
+def test_b_plays_before_its_fader_goes_up(track, technique, lead_beats):
+    """Bars are rounded and can differ in length, so the lead is rarely exactly 16 beats."""
+    ramps = TECHNIQUES[technique].ramps(16)
+    plan = MixPlan("a", "b", technique, 80, 16, 0, 1.0, 1, ramps, 1.0, "b0", [], "", [],
+                   lead_bars=4, lead_beats=lead_beats, beats_match=False)  # fmt: skip
+    text = "\n".join(write_tutorial(track(), track(), plan))
+    play = text.index("beats before deck 1 reaches bar 81")
+    assert play < text.index("push the channel fader of deck 2")

@@ -13,6 +13,6 @@ SessionLocal = sessionmaker(engine)
 
 
 def get_db() -> Iterator[Session]:
-    """One session per request, closed when the response is done."""
+    """One session per request, closed before the response is sent (see Db in api/deps.py)."""
     with SessionLocal() as db:
         yield db

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from _common import DATA, MANIFESTS, ROOT, read_csv, write_csv
+from _common import DATA, MANIFESTS, ROOT, keep_old_sheet, read_csv, write_csv
 from analyse_check import ANALYSED, click, verdict
 
 from downbeat.analysis import Analysis, load
@@ -105,6 +105,7 @@ def make_clips() -> None:
         print(f"  {clip.relative_to(ROOT)}")
     if SHEET.exists():
         keep_answers(rows, read_csv(SHEET))
+    keep_old_sheet(SHEET, rows, SHOWN, [*ANSWERS, "notes"])
     write_csv(SHEET, rows, FIELDS)
     print(f"{len(rows)} sections. Fill in {SHEET.relative_to(ROOT)}, then run without --clips.")
 

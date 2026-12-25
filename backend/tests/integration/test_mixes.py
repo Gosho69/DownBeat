@@ -170,6 +170,7 @@ def test_missing_files_give_404(api, add_track, run_jobs, data_dir):
     for url in [
         f"/mixes/{mix_id}/audio/1",
         f"/tracks/{b}/audio",
+        f"/tracks/{b}/preview",
         f"/tracks/{b}/analysis",
         f"/tracks/{b}/matches",
     ]:

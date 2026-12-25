@@ -59,6 +59,6 @@ def read_token(token: str, kind: str) -> int | None:
             algorithms=[ALGORITHM],
             options={"require": ["sub", "type", "exp"]},
         )
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, UnicodeEncodeError):  # the second: not even normal text
         return None
     return int(claims["sub"]) if claims["type"] == kind else None

@@ -20,17 +20,19 @@ from collections import Counter
 
 import numpy as np
 import soundfile as sf
-from _common import DATA, MANIFESTS, REPORTS, ROOT, read_csv, write_csv
+from _common import DATA, MANIFESTS, REPORTS, ROOT, keep_old_sheet, read_csv, write_csv
 
 PAD_S = 8.0
 LISTEN = MANIFESTS / "mixotic_pilot_listening.csv"
+SHOWN = ["mix", "position_a", "length_beats", "kind"]  # an answer only counts for the same clip
+ANSWERS = ["aligned_ok", "technique_heard", "notes"]
 
 
 def export_clips(transitions: list[dict]) -> None:
     import librosa
 
     mixes = {f"{int(m['number']):03d}": m for m in read_csv(MANIFESTS / "mixotic_mixes.csv")}
-    old = {(r["mix"], r["position_a"]): r for r in read_csv(LISTEN)} if LISTEN.exists() else {}
+    old = {tuple(r[f] for f in SHOWN): r for r in read_csv(LISTEN)} if LISTEN.exists() else {}
     rows = []
     for t in transitions:
         if t["trusted"] != "1":
@@ -42,7 +44,7 @@ def export_clips(transitions: list[dict]) -> None:
         clip = DATA / "mixotic" / "pilot_clips" / f"{t['mix']}_{int(t['position_a']):02d}.wav"
         clip.parent.mkdir(parents=True, exist_ok=True)
         sf.write(clip, np.atleast_2d(y).T, sr)
-        prev = old.get((t["mix"], t["position_a"]), {})
+        prev = old.get(tuple(t[f] for f in SHOWN), {})
         rows.append(
             {
                 "mix": t["mix"],
@@ -55,6 +57,7 @@ def export_clips(transitions: list[dict]) -> None:
                 "notes": prev.get("notes", ""),
             }
         )
+    keep_old_sheet(LISTEN, rows, SHOWN, ANSWERS)
     write_csv(LISTEN, rows)
     print(f"{len(rows)} clips in data/mixotic/pilot_clips/. Fill in {LISTEN.relative_to(ROOT)}")
 
@@ -92,7 +95,7 @@ def report(transitions: list[dict], sources: list[dict]) -> None:
         f"Mixes in pilot: {len(pilot_mixes)} ({', '.join(pilot_mixes)})",
         f"Listed transitions: {listed_transitions}",
         f"Transitions with both source tracks found: {with_sources} ({share_sources:.0%})",
-        f"Transitions trusted by alignment (match rate >= 0.4 on both tracks): {len(trusted)}",
+        f"Transitions trusted by alignment (both tracks match): {len(trusted)}",
         "",
         "## Gate",
         "",

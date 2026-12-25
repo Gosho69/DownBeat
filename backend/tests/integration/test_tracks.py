@@ -1,7 +1,9 @@
 import asyncio
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from downbeat.analysis import AudioError
 from downbeat.api import tracks
@@ -82,6 +84,35 @@ def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):
     assert own_tracks(client) == []
 
 
+def test_one_user_can_have_only_a_few_waiting_uploads(api, data_dir, run_jobs, monkeypatch):
+    monkeypatch.setattr(tracks, "MAX_WAITING", 2)
+    ana, bob = api("ana"), api("bob")
+    assert [upload(ana).status_code for _ in range(3)] == [202, 202, 429]
+    assert len(stored_files(data_dir)) == 2
+    assert upload(bob).status_code == 202
+    run_jobs()
+    assert upload(ana).status_code == 202
+
+
+def test_uploads_stop_before_the_disk_is_full(api, data_dir, monkeypatch):
+    monkeypatch.setattr(tracks, "MIN_FREE_BYTES", 2**60)
+    assert upload(api("ana")).status_code == 507
+    assert stored_files(data_dir) == []
+
+
+def test_an_upload_stops_when_the_disk_fills_up_on_the_way(db, data_dir, monkeypatch):
+    class Request:
+        async def stream(self):
+            yield b"first part"
+            monkeypatch.setattr(tracks, "MIN_FREE_BYTES", 2**60)  # other uploads took the space
+            yield b"second part"
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(tracks.save_upload(Request(), db, user=User(id=1), filename="a.mp3"))
+    assert refused.value.status_code == 507
+    assert stored_files(data_dir) == []
+
+
 def test_a_nul_character_is_refused(api, data_dir):
     client = api("ana")
     assert client.get("/tracks", params={"q": "a\0b"}).status_code == 422
@@ -135,6 +166,40 @@ def test_upload_without_redis_leaves_nothing_behind(api, data_dir, redis_down):
     assert upload(client).status_code == 503
     assert stored_files(data_dir) == []
     assert own_tracks(client) == []
+
+
+def test_upload_without_the_database_leaves_no_file(db, data_dir, monkeypatch):
+    def fail(*args, **kwargs):
+        raise OperationalError("SELECT", None, Exception("down"))
+
+    track = Track(title="One", source="upload", audio_path="uploads/one.mp3")
+    path = data_dir / track.audio_path
+    path.parent.mkdir()
+    path.write_bytes(b"some audio")
+    monkeypatch.setattr(db, "refresh", fail)
+    with pytest.raises(OperationalError):
+        tracks.upload_track(db, User(), track)
+    assert stored_files(data_dir) == []
+
+
+def test_a_track_that_could_not_be_deleted_keeps_its_file(db, data_dir, redis_down, monkeypatch):
+    """The worker queues it again when it starts, and then it needs the file."""
+    user = User(email="ana@tests.example.com", password_hash="x")
+    db.add(user)
+    db.commit()
+
+    def fail(*args):
+        raise OperationalError("DELETE", None, Exception("down"))
+
+    track = Track(owner_id=user.id, title="One", source="upload", audio_path="uploads/one.mp3")
+    path = data_dir / track.audio_path
+    path.parent.mkdir()
+    path.write_bytes(b"some audio")
+    monkeypatch.setattr(db, "delete", fail)
+    with pytest.raises(OperationalError):
+        tracks.upload_track(db, user, track)
+    assert db.get(Track, track.id).status == "queued"
+    assert stored_files(data_dir) == [path]
 
 
 def test_guests_can_only_log_in(api, data_dir):
@@ -205,6 +270,13 @@ def test_admin_endpoints_need_an_admin(api, analysed, run_jobs):
     assert admin.post(f"/admin/tracks/{track_id}/reanalyse").status_code == 202
     run_jobs()
     assert len(analysed) == 2
+
+
+def test_reanalyse_without_redis_keeps_the_track_ready(api, sessions, redis_down):
+    track_id = add_library_track(sessions, status="ready")
+    admin = api("boss", role="admin")
+    assert admin.post(f"/admin/tracks/{track_id}/reanalyse").status_code == 503
+    assert admin.get(f"/tracks/{track_id}").json()["status"] == "ready"
 
 
 def test_admin_sees_failed_tracks(api, sessions):

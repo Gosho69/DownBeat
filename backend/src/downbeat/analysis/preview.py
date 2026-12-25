@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from downbeat.analysis.audio import decode
+from downbeat.analysis.audio import decode, write_mp3
 from downbeat.analysis.bars import TARGET_LUFS
 from downbeat.analysis.grid import BARS_PER_PHRASE
 from downbeat.analysis.sections import Section
@@ -42,7 +41,7 @@ def preview_start(
 def write_preview(
     samples: np.ndarray, sr: int, start_s: float, lufs: float | None, path: Path
 ) -> None:
-    first = int(round(start_s * sr))
+    first = max(0, round(start_s * sr))  # the first bar can start a few ms before the audio
     clip = samples[first : first + int(PREVIEW_S * sr)].copy()
 
     fade = np.linspace(0, 1, min(int(FADE_S * sr), len(clip) // 2))[:, None]
@@ -53,14 +52,7 @@ def write_preview(
     gain = 10 ** ((TARGET_LUFS - lufs) / 20) if lufs is not None else 1.0
     clip *= min(gain, 0.99 / max(float(np.abs(clip).max(initial=0)), 1e-9))
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp.mp3")  # rename at the end, so there is never half a file
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "2",
-         "-i", "pipe:0", "-b:a", "128k", str(tmp)],
-        input=clip.astype(np.float32).tobytes(), check=True,
-    )  # fmt: skip
-    tmp.replace(path)
+    write_mp3(clip, sr, path, bitrate="128k")
 
 
 def make_preview(analysis: Analysis, path: Path) -> None:

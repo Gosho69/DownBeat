@@ -30,7 +30,7 @@ dev = [
     "pre-commit",
 ]
 # Heavy audio/ML stack. Installed with `make setup-ml` (or `uv sync --group ml`).
-# Kept separate so the API, tests and CI install in seconds.
+# Kept separate so the API and its tests install in seconds.
 ml = [
     "torch>=2.8",
     "torchaudio",
@@ -53,7 +53,7 @@ packages = ["src/downbeat"]
 
 [tool.uv]
 default-groups = ["dev"]
-# Only lock for the platforms we use: Apple Silicon Macs, and Linux (CI, Colab).
+# Only lock for the platforms we use: Apple Silicon Macs, and Linux (Colab).
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux'",

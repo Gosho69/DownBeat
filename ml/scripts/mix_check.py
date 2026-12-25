@@ -25,7 +25,7 @@ from collections import Counter
 from itertools import permutations
 from pathlib import Path
 
-from _common import DATA, MANIFESTS, ROOT, read_csv, write_csv
+from _common import DATA, MANIFESTS, ROOT, keep_old_sheet, read_csv, write_csv
 from analyse_check import ANALYSED
 
 from downbeat.analysis import Analysis, load
@@ -119,6 +119,7 @@ def make_clips(count: int) -> None:
         raise SystemExit("No analysed tracks. Run `make analyse N=20` first.")
     if SHEET.exists():
         keep_ratings(rows, read_csv(SHEET))
+    keep_old_sheet(SHEET, rows, SHOWN, ["rating", "notes"])
     write_csv(SHEET, rows, FIELDS)
     print(f"{len(rows)} clips. Fill in {SHEET.relative_to(ROOT)}, then run without --clips.")
 

@@ -1,6 +1,7 @@
-"""Command-line entry point (`uv run downbeat ...`). Commands are added as features land."""
+"""Command-line entry point (`uv run downbeat ...`)."""
 
 import argparse
+import glob
 import json
 import sys
 from pathlib import Path
@@ -37,7 +38,8 @@ def analyse_command(args: argparse.Namespace) -> None:
 
 def saved_analysis(file: Path) -> Analysis | None:
     """The analysis of this file from an earlier run, if there is one."""
-    for path in (settings.data_dir / "analysis").rglob(f"{file.stem}.json"):
+    # escape: in a pattern, the brackets in "Song [Extended Mix]" would mean "one of these letters".
+    for path in (settings.data_dir / "analysis").rglob(f"{glob.escape(file.stem)}.json"):
         data = json.loads(path.read_text())
         same_file = Path(data["file"]).resolve() == file.resolve()
         if same_file and data["analysis_version"] == ANALYSIS_VERSION:

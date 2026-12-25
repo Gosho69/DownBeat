@@ -91,23 +91,26 @@ def write_tutorial(a: Analysis, b: Analysis, plan: MixPlan) -> list[str]:
                 " BEAT button in time with B."
             )
 
+    # B has to play before its first control moves. The lead can be a little shorter than those
+    # moves, because B's bars are not all equally long.
+    b_starts = min([-plan.lead_beats, *(r.start for r in plan.ramps if r.deck == "B")])
+
     # Moves at the same time become one step.
     groups: dict[str, list[str]] = {}
     for r in sorted(plan.ramps, key=lambda r: r.end if r.end - r.start <= 1 else r.start):
-        if r.start >= -plan.lead_beats:
+        if r.start >= b_starts:
             groups.setdefault("play", [])
         groups.setdefault(when(r, plan.lead_bars > 0), []).append(
             MOVES[r.control, r.to_value].format(deck=DECKS[r.deck])
         )
     for time, moves in groups.items():
         if time == "play" and plan.lead_bars:
-            exactly = "" if plan.beats_match else "about "
+            about = "" if plan.beats_match else "About "
             steps.append(
-                f"{exactly}{count(round(plan.lead_beats), 'beat')} before deck 1 reaches"
+                f"{about}{count(round(plan.lead_beats), 'beat')} before deck 1 reaches"
                 f" {place(a, plan.exit_bar)}, press PLAY/PAUSE on deck 2. Bar {plan.entry_bar + 1}"
-                " of B then lands on that bar, which is bar 1 of the mix.".replace("  ", " ")
+                " of B then lands on that bar, which is bar 1 of the mix."
             )
-            steps[-1] = steps[-1][0].upper() + steps[-1][1:]
         elif time == "play":
             steps.append(
                 f"When deck 1 reaches {place(a, plan.exit_bar)}, press PLAY/PAUSE on deck 2"
