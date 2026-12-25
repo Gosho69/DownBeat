@@ -5,8 +5,9 @@ database only keeps what the app searches and shows in lists.
 """
 
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -87,3 +88,61 @@ class Mix(Base):
 
     a: Mapped[Track] = relationship(foreign_keys=a_id, lazy="joined", innerjoin=True)
     b: Mapped[Track] = relationship(foreign_keys=b_id, lazy="joined", innerjoin=True)
+
+
+# clock_timestamp() instead of now() in the tables below. now() is the moment the transaction
+# began, so a request that waited for a lock would be sorted before the one it waited for.
+
+
+class Crate(Base):
+    """A named list of tracks. The app chooses the id, so it can make a crate while offline."""
+
+    __tablename__ = "crates"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+    # "selectin": one extra query for the tracks of all crates together, not one per crate.
+    # Only for reading, api/crates.py writes to crate_tracks itself.
+    tracks: Mapped[list[Track]] = relationship(
+        secondary="crate_tracks", order_by="CrateTrack.added_at", lazy="selectin", viewonly=True
+    )
+
+
+class CrateTrack(Base):
+    """A track in a crate. A track can be in several crates."""
+
+    __tablename__ = "crate_tracks"
+
+    crate_id: Mapped[UUID] = mapped_column(
+        ForeignKey("crates.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The primary keys here and in swipes start with the other column. Deleting a track has to
+    # find its rows too, so it needs its own index.
+    track_id: Mapped[int] = mapped_column(
+        ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class Swipe(Base):
+    """What a user decided about a track: like it or pass. One decision per user and track."""
+
+    __tablename__ = "swipes"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    track_id: Mapped[int] = mapped_column(
+        ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    liked: Mapped[bool]
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
