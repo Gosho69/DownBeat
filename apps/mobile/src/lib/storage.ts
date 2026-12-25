@@ -34,7 +34,7 @@ export function readOutbox(userId: number): Unsent[] {
   return rows.map(({ id, action }) => ({ id, action: JSON.parse(action) }));
 }
 
-/** Save all of them or none, and with one write, because a bulk move can be 500 actions. */
+/** Save all of them or none, and with one write, because a bulk move can be 200 actions. */
 export function addToOutbox(userId: number, actions: Action[]): Unsent[] {
   const unsent: Unsent[] = [];
   db.withTransactionSync(() => {

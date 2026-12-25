@@ -6,8 +6,8 @@ import { colors } from './theme';
 
 // The limits of backend/src/downbeat/api/crates.py and schemas.py. We check them first, because a
 // change that the server refuses just disappears from the phone.
-const MAX_CRATES = 100;
-const MAX_TRACKS = 500;
+const MAX_CRATES = 50;
+const MAX_TRACKS = 200;
 const MAX_NAME = 60;
 
 /** What is wrong with a name, or nothing. */

@@ -166,18 +166,18 @@ describe('organise', () => {
   });
 
   test('the server’s limits are checked before a change is made', async () => {
-    change(keep(1), ...range(1, 100).map((i) => crate(`c${i}`)));
-    change(...range(1000, 1499).map((id) => add('c1', id)));
+    change(keep(1), ...range(1, 50).map((i) => crate(`c${i}`)));
+    change(...range(1000, 1199).map((id) => add('c1', id)));
     const { unsent } = getLibrary();
     await render(<Organise />);
-    await press('c1, 500 tracks');
+    await press('c1, 200 tracks');
     expect(screen.getByText(/c1 is full/)).toBeOnTheScreen();
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith(
       expect.stringContaining('c1 is full'),
     );
     await press('New crate');
     await name('One more', 'Create and add the song');
-    expect(screen.getByText(/at most 100 crates/)).toBeOnTheScreen();
+    expect(screen.getByText(/at most 50 crates/)).toBeOnTheScreen();
     expect(getLibrary().unsent).toBe(unsent);
   });
 
@@ -196,7 +196,7 @@ test('the tiles stay where they are while a card flies to a crate that is now fu
   const house = (id: number): Track => ({ ...song(id), genre: 'house', bpm: 120 });
   change(crate('a'), crate('b'));
   change(
-    ...range(100, 598).map((id): Action => ({
+    ...range(100, 298).map((id): Action => ({
       type: 'addToCrate',
       crateId: 'b',
       track: house(id),
@@ -364,8 +364,8 @@ describe('list view', () => {
     expect(crates()).toEqual([['Everything', [1, 2, 3]]]);
   });
 
-  test('says that 501 songs are too many for a new crate, and keeps the name', async () => {
-    change(...range(1, 501).map(keep));
+  test('says that 201 songs are too many for a new crate, and keeps the name', async () => {
+    change(...range(1, 201).map(keep));
     await render(<Organise />);
     await press('Show all songs as a list');
     await press('Select all');
@@ -373,19 +373,19 @@ describe('list view', () => {
     await press('New crate');
     await name('Everything', 'Create and move');
     expect(
-      screen.getByText('A crate holds at most 500 tracks. You selected 501.'),
+      screen.getByText('A crate holds at most 200 tracks. You selected 201.'),
     ).toBeOnTheScreen();
     expect(screen.getByLabelText('Name').props.value).toBe('Everything');
     expect(crates()).toEqual([]);
   });
 
   test('moves nothing when there is not enough room for all', async () => {
-    change(keep(1), keep(2), crate('a'), ...range(1000, 1498).map((id) => add('a', id)));
+    change(keep(1), keep(2), crate('a'), ...range(1000, 1198).map((id) => add('a', id)));
     await render(<Organise />);
     await press('Show all songs as a list');
     await press('Select all');
     await press('Move to crate');
-    await press('a, 499 tracks');
+    await press('a, 199 tracks');
     expect(screen.getByText('a only has room for 1 track.')).toBeOnTheScreen();
     expect(inbox()).toEqual([1, 2]);
   });
@@ -420,10 +420,10 @@ describe('crates', () => {
     await press('Delete');
     await screen.unmount();
     await render(<Crates />);
-    await act(async () => void change(...range(1, 100).map((i) => crate(`c${i}`))));
+    await act(async () => void change(...range(1, 50).map((i) => crate(`c${i}`))));
     await press('Undo');
-    expect(screen.getByText(/at most 100 crates/)).toBeOnTheScreen();
-    expect(crates()).toHaveLength(100);
+    expect(screen.getByText(/at most 50 crates/)).toBeOnTheScreen();
+    expect(crates()).toHaveLength(50);
   });
 
   test('a crate that filled up meanwhile does not take a removed song back', async () => {
@@ -431,7 +431,7 @@ describe('crates', () => {
     mockId = 'a';
     await render(<CratePage />);
     await press('Remove Song 1');
-    await act(async () => void change(...range(1000, 1499).map((id) => add('a', id))));
+    await act(async () => void change(...range(1000, 1199).map((id) => add('a', id))));
     await press('Undo');
     expect(screen.getByText(/a is full/)).toBeOnTheScreen();
   });
