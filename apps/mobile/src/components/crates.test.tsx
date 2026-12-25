@@ -479,7 +479,11 @@ describe('crates', () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/crates');
     await screen.unmount();
     await render(<Crates />);
-    await press('Undo');
+    const { onClick } = button('Undo').props; // twice, before the screen is drawn again
+    await act(async () => {
+      onClick();
+      onClick();
+    });
     expect(crates()).toEqual([['a', [2, 1]]]);
     // A late request to delete the old crate must not hit this one.
     expect(getLibrary().state.crates[0].id).not.toBe('a');

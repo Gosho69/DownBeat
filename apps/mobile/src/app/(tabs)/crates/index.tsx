@@ -28,15 +28,19 @@ export default function Crates() {
     // By now there can be 50 others, made on another phone.
     const problem = newCrateProblem(getLibrary().state.crates);
     if (problem) setToast({ text: problem });
-    // A new id, so a late request to delete the old crate can't hit it.
-    else if (act(...restoreCrate({ ...crate, id: uuid.v4() }))) setToast(null);
+    else if (act(...restoreCrate(crate))) setToast(null);
   }, []);
 
   // A crate is deleted on its page and this one opens. Undo is there until the user goes on.
   useFocusEffect(
     useCallback(() => {
-      const crate = takeDeleted();
-      if (crate) setToast({ text: `Deleted ${crate.name}`, undo: () => undo(crate) });
+      const deleted = takeDeleted();
+      if (deleted) {
+        // A new id, so a late request to delete the old crate can't hit it. It is made here and not
+        // in undo, because two quick taps must not bring back two crates.
+        const crate = { ...deleted, id: uuid.v4() };
+        setToast({ text: `Deleted ${crate.name}`, undo: () => undo(crate) });
+      }
       return () => setToast(null);
     }, [undo]),
   );
