@@ -77,7 +77,7 @@ export function DeleteButton({ onDelete }: { onDelete: () => void }) {
       type="button"
       onBlur={() => setSure(false)}
       // Holding Enter clicks again and again. Only the first one counts.
-      onKeyDown={(event) => event.repeat && event.preventDefault()}
+      onKeyDown={(event) => event.key === 'Enter' && event.repeat && event.preventDefault()}
       onClick={(event) => {
         if (event.detail > 1) return; // the second click of a double-click is no answer
         if (sure) return onDelete();
