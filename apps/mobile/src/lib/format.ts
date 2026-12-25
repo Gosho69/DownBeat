@@ -35,8 +35,16 @@ export function describe({ title, artist, bpm, key_camelot: key }: Track): strin
 }
 
 const SIZES = [52, 44, 38, 32, 28, 24, 20];
-const LETTER = 0.95; // average width of a capital in Archivo Expanded Black, times the font size
 const SPACE = 0.3;
+
+/** A little more than the width of a word in capitals of Archivo Expanded Black, at font size 1. */
+function wordWidth(word: string): number {
+  const widths = [...word.toUpperCase()].map((letter) => {
+    if ('MWÆŒ'.includes(letter)) return 1.25;
+    return letter === 'I' ? 0.45 : 1.05;
+  });
+  return widths.reduce((sum, width) => sum + width, 0);
+}
 
 /**
  * The largest font size at which a title fits into `width` and `height`. React Native can shrink a
@@ -48,13 +56,13 @@ export function titleSize(title: string, width: number, height: number, largest 
     let lines = 1;
     let used = 0;
     for (const word of words) {
-      const wordWidth = word.length * LETTER * size;
-      if (wordWidth > width) return false;
-      if (used > 0 && used + SPACE * size + wordWidth > width) {
+      const needed = wordWidth(word) * size;
+      if (needed > width) return false;
+      if (used > 0 && used + SPACE * size + needed > width) {
         lines++;
         used = 0;
       }
-      used += (used > 0 ? SPACE * size : 0) + wordWidth;
+      used += (used > 0 ? SPACE * size : 0) + needed;
     }
     return lines * lineHeight(size) <= height;
   };

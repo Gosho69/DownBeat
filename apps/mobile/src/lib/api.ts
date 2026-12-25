@@ -22,7 +22,7 @@ export function toApiError(status: number, body: string): ApiError {
   try {
     detail = JSON.parse(body).detail;
   } catch {
-    // Not JSON: something else answered, or the server crashed.
+    // Not JSON: the server crashed.
   }
   if (typeof detail === 'string') return new ApiError(status, detail);
   if (Array.isArray(detail) && detail.length > 0) {
@@ -33,6 +33,20 @@ export function toApiError(status: number, body: string): ApiError {
 
 type Options = { method?: string; body?: object };
 type Answer = { status: number; body: string };
+
+/**
+ * Whether FastAPI wrote this answer. The login page of a hotel Wi-Fi answers every request too. Its
+ * 401 must not log anyone out, and its 200 or 403 says nothing about a change we wanted to save.
+ */
+function isFromApi({ status, body }: Answer): boolean {
+  if (status === 204 || status >= 500) return true;
+  try {
+    const json = JSON.parse(body);
+    return status < 400 || json.detail !== undefined;
+  } catch {
+    return false;
+  }
+}
 
 async function send(path: string, options: Options = {}, accessToken?: string): Promise<Answer> {
   const headers: Record<string, string> = {};
@@ -49,7 +63,9 @@ async function send(path: string, options: Options = {}, accessToken?: string): 
       body: options.body && JSON.stringify(options.body),
       signal: controller.signal,
     });
-    return { status: response.status, body: await response.text() };
+    const answer = { status: response.status, body: await response.text() };
+    if (!isFromApi(answer)) throw new Error('Something else answered');
+    return answer;
   } catch {
     throw new ApiError(0, NO_SERVER);
   } finally {
@@ -61,14 +77,6 @@ async function send(path: string, options: Options = {}, accessToken?: string): 
 function bodyOf(answer: Answer): string {
   if (answer.status < 200 || answer.status > 299) throw toApiError(answer.status, answer.body);
   return answer.body;
-}
-
-function parse<T>(body: string): T {
-  try {
-    return JSON.parse(body);
-  } catch {
-    throw new ApiError(0, NO_SERVER); // for example the login page of a hotel Wi-Fi
-  }
 }
 
 let refreshing: Promise<Session | null> | null = null;
@@ -103,7 +111,7 @@ async function refresh(expired: Session): Promise<Session | null> {
 }
 
 function readTokens(answer: Answer) {
-  const tokens = parse<{ access_token: string; refresh_token: string }>(bodyOf(answer));
+  const tokens = JSON.parse(bodyOf(answer));
   return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token };
 }
 
@@ -123,7 +131,7 @@ export async function api(path: string, options?: Options): Promise<string> {
 }
 
 export async function getJson<T>(path: string): Promise<T> {
-  return parse(await api(path));
+  return JSON.parse(await api(path));
 }
 
 export async function register(email: string, password: string): Promise<void> {
@@ -133,7 +141,7 @@ export async function register(email: string, password: string): Promise<void> {
 export async function login(email: string, password: string): Promise<void> {
   const body = { email, password, client: 'mobile' };
   const tokens = readTokens(await send('/auth/login', { method: 'POST', body }));
-  const user = parse<User>(bodyOf(await send('/auth/me', {}, tokens.accessToken)));
+  const user: User = JSON.parse(bodyOf(await send('/auth/me', {}, tokens.accessToken)));
   setSession({ ...tokens, user });
 }
 

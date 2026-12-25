@@ -75,6 +75,7 @@ export default function Discover() {
     setLeaving(null);
     setBack(last);
     setLast(null);
+    AccessibilityInfo.announceForAccessibility(`Undone. ${describe(last.track)}`);
   }
 
   // Undo is only for a moment. On another tab the song may already be put into a crate.

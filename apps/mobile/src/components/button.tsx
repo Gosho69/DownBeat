@@ -24,7 +24,12 @@ export function Button({ title, onPress, kind = 'secondary', large, disabled = f
         disabled && styles.disabled,
       ]}
     >
-      <Text kind={large ? 'title' : 'action'} color={disabled ? 'muted' : TEXT_COLOR[kind]}>
+      <Text
+        kind={large ? 'title' : 'action'}
+        color={disabled ? 'muted' : TEXT_COLOR[kind]}
+        maxFontSizeMultiplier={large ? 1.4 : 2}
+        style={styles.text}
+      >
         {title}
       </Text>
     </Pressable>
@@ -47,6 +52,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.md,
   },
+  text: { textAlign: 'center' },
   large: { flex: 1, minHeight: 60, borderRadius: 14 },
   primary: {
     backgroundColor: colors.mainStrong,

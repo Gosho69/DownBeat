@@ -14,12 +14,12 @@ export function ToastArea({ toast }: { toast: ToastContent | null }) {
     <View style={[styles.area, small && { height: 64 }]}>
       {toast && (
         <View style={styles.toast}>
-          <Text numberOfLines={toast.undo ? 1 : 2} style={styles.text}>
+          <Text numberOfLines={toast.undo ? 1 : 2} maxFontSizeMultiplier={1.4} style={styles.text}>
             {toast.text}
           </Text>
           {toast.undo && (
             <Pressable role="button" onPress={toast.undo} style={styles.undo}>
-              <Text kind="action" color="accent">
+              <Text kind="action" color="accent" maxFontSizeMultiplier={1.4}>
                 Undo
               </Text>
             </Pressable>

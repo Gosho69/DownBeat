@@ -9,6 +9,17 @@ test('a title is as large as its space allows, and never larger than its longest
   expect(titleSize('A very long title that goes on '.repeat(5), 300, 178)).toBe(20);
 });
 
+// Their real widths in the font at size 1, measured with fontTools. 300 is the space on an iPhone.
+test.each([
+  ['Summer', 6.03],
+  ['Shadow', 6.02],
+  ['Memory', 6.13],
+  ['Window', 5.8],
+  ['Mamma', 5.44],
+])('%s does not break inside the word', (title, width) => {
+  expect(titleSize(title, 300, 178) * width).toBeLessThanOrEqual(300);
+});
+
 test('a song is read out without the parts that nobody knows', () => {
   const song = { title: 'Paper Sun', artist: 'Artist three', bpm: 95.6, key_camelot: '11B' };
   expect(describeSong(song as Track)).toBe('Paper Sun, Artist three, 96 BPM, key 11B');

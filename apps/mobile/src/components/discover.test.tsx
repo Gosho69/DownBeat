@@ -1,18 +1,27 @@
 import type { Track } from '@downbeat/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import Settings from '@/app/(tabs)/crates/settings';
 import Discover from '@/app/(tabs)/index';
 import { keepReady } from '@/lib/media';
 import { usePlayer } from '@/lib/player';
 import { setSession } from '@/lib/session';
-import { getLibrary, logOut, sync } from '@/lib/sync';
+import { getLibrary, logOut, sync, useSync } from '@/lib/sync';
 
+jest.mock('react-native-gesture-handler', () => ({
+  GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  usePanGesture: (gesture: typeof mockGesture & { enabled: boolean }) => {
+    if (gesture.enabled) mockGesture = gesture; // of the card on top
+  },
+}));
 jest.mock('expo-router', () => ({
   Link: 'Text',
   useIsFocused: () => mockFocused,
-  useFocusEffect: () => {},
+  useFocusEffect: (effect: () => () => void) => {
+    mockBlur = effect();
+  },
 }));
-jest.mock('expo-network', () => ({ addNetworkStateListener: jest.fn() }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove: () => {} }) }));
 jest.mock('expo-secure-store', () => ({ getItem: () => null, setItem: () => {} }));
 jest.mock('expo-sqlite', () => ({
   openDatabaseSync: () => jest.requireActual('@/lib/test-database').openTestDatabase(),
@@ -25,6 +34,9 @@ jest.mock('@/lib/player', () => ({
   usePlayer: jest.fn(() => ({ playing: true, broken: false, toggle: jest.fn(), jump: jest.fn() })),
 }));
 
+type Swipe = { canceled: boolean; translationX: number; velocityX: number };
+let mockGesture: { onDeactivate: (swipe: Swipe) => void };
+let mockBlur: () => void; // the user opens another tab
 let mockFocused = true;
 let online: boolean;
 const SONGS = Array.from(
@@ -34,14 +46,17 @@ const SONGS = Array.from(
 
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => fireEvent.press(button(name));
+const swipe = (translationX: number, velocityX = 0, canceled = false) =>
+  act(async () => mockGesture.onDeactivate({ canceled, translationX, velocityX }));
 const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 const place = () => screen.getByLabelText(/^Song \d+ of/).props['aria-label'];
 const kept = () => getLibrary().state.inbox.map(({ id }) => id);
 
 beforeEach(async () => {
-  jest.useFakeTimers();
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] }); // swipes arrive with it
   mockFocused = true;
   online = true;
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation();
   globalThis.fetch = jest.fn(async (url: string, { method }: RequestInit) => {
     if (!online) throw new TypeError('Network request failed');
     const body = url.includes('/discover') ? SONGS : url.endsWith('/health') ? {} : [];
@@ -69,9 +84,41 @@ test('quick taps decide one card, and only the one that was on top', async () =>
   await press('Skip');
   expect(place()).toBe('Song 2 of 12');
   expect(kept()).toEqual([1]);
-  await wait(500);
+  await wait(300);
+  await press('Keep'); // still too soon, but it doesn't make the pause longer
+  await wait(150);
   await press('Keep');
   expect(kept()).toEqual([1, 2]);
+});
+
+test('a swipe to the right keeps and a swipe to the left skips', async () => {
+  await render(<Discover />);
+  await swipe(300);
+  expect(kept()).toEqual([1]);
+  await swipe(-300);
+  expect(place()).toBe('Song 3 of 12');
+  expect(kept()).toEqual([1]);
+  await swipe(60, 1000); // short but fast
+  expect(kept()).toEqual([1, 3]);
+});
+
+test('a short, a cancelled or a taken back swipe decides nothing', async () => {
+  await render(<Discover />);
+  await swipe(60);
+  await swipe(300, 0, true);
+  await swipe(60, -1000);
+  expect(getLibrary().unsent).toBe(0);
+});
+
+test('a second swipe of a card that is not on top any more does not count', async () => {
+  await render(<Discover />);
+  const { onDeactivate } = mockGesture;
+  await act(async () => {
+    onDeactivate({ canceled: false, translationX: 300, velocityX: 0 });
+    onDeactivate({ canceled: false, translationX: -300, velocityX: 0 });
+  });
+  expect(getLibrary().unsent).toBe(1);
+  expect(kept()).toEqual([1]);
 });
 
 test('two taps before the screen is drawn again decide once', async () => {
@@ -90,6 +137,14 @@ test('undo brings the card back', async () => {
   await press('Undo');
   expect(place()).toBe('Song 1 of 12');
   expect(kept()).toEqual([]);
+  expect(screen.queryByText('Undo')).toBeNull();
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith('Undone. Song 1');
+});
+
+test('on another tab the undo is gone', async () => {
+  await render(<Discover />);
+  await press('Keep');
+  await act(async () => mockBlur());
   expect(screen.queryByText('Undo')).toBeNull();
 });
 
@@ -116,6 +171,21 @@ test('the next ten songs and the last one are kept ready', async () => {
   await render(<Discover />);
   await press('Skip');
   expect(keepReady).toHaveBeenLastCalledWith('Discover', [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1], true);
+});
+
+test('what failed is tried again after half a minute', async () => {
+  await renderHook(useSync);
+  await render(<Discover />);
+  await press('Keep');
+  await wait(0);
+  expect(getLibrary()).toMatchObject({ unsent: 1, offline: true });
+  online = true;
+  jest.mocked(keepReady).mockClear();
+  await wait(29_000);
+  expect(getLibrary().unsent).toBe(1);
+  await wait(1000);
+  expect(getLibrary()).toMatchObject({ unsent: 0, offline: false });
+  expect(keepReady).toHaveBeenCalled();
 });
 
 test('logging out asks only when changes would be lost', async () => {

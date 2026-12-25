@@ -9,11 +9,10 @@ const TAP_PAUSE_MS = 400;
 export function useTapPause(): () => boolean {
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   return () => {
-    const tooSoon = pause.current !== undefined;
-    clearTimeout(pause.current);
+    if (pause.current !== undefined) return true; // and doesn't make the pause any longer
     pause.current = setTimeout(() => {
       pause.current = undefined;
     }, TAP_PAUSE_MS);
-    return tooSoon;
+    return false;
   };
 }

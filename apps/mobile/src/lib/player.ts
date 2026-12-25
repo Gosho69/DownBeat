@@ -26,14 +26,15 @@ export function usePlayer(uri: string | null, active: boolean, autoplay = true):
   const player = useAudioPlayer(uri, { updateInterval: UPDATE_MS });
   const position = useSharedValue(0);
   const [playing, setPlaying] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [brokenUri, setBrokenUri] = useState<string | null>(null);
   const [pressed, setPressed] = useState<{ uri: string | null; play: boolean } | null>(null);
 
   useEffect(() => {
     position.set(0);
     const subscription = player.addListener('playbackStatusUpdate', (status) => {
       setPlaying(status.playing);
-      setBroken(status.error !== null);
+      // Only ever set: on Android the next update after an error says that there is none.
+      if (status.error) setBrokenUri(uri);
       position.set(status.currentTime);
       if (status.playing) {
         // Glide to where the sound will be at the next update.
@@ -42,7 +43,7 @@ export function usePlayer(uri: string | null, active: boolean, autoplay = true):
       }
     });
     return () => subscription.remove();
-  }, [player, position]);
+  }, [player, position, uri]);
 
   const wanted = pressed?.uri === uri ? pressed.play : autoplay;
   const shouldPlay = active && uri !== null && wanted;
@@ -59,5 +60,13 @@ export function usePlayer(uri: string | null, active: boolean, autoplay = true):
     if (!playing) player.play(); // also when a phone call has paused it, not the user
   }
 
-  return { playing, broken, position, toggle, jump: (seconds) => player.seekTo(seconds) };
+  /** Whoever picks a place wants to hear it, also after a pause. */
+  function jump(seconds: number) {
+    player.seekTo(seconds, 0, 0); // without the zeros an iPhone goes only somewhere near it
+    setPressed({ uri, play: true });
+    player.play();
+  }
+
+  const broken = uri !== null && brokenUri === uri;
+  return { playing, broken, position, toggle, jump };
 }
