@@ -31,6 +31,13 @@ export const LibraryIcon = (props: Props) => (
   </Icon>
 );
 
+export const StudioIcon = (props: Props) => (
+  <Icon {...props}>
+    <circle cx="9" cy="9" r="7" />
+    <circle cx="15" cy="15" r="7" />
+  </Icon>
+);
+
 export const SearchIcon = (props: Props) => (
   <Icon {...props}>
     <circle cx="11" cy="11" r="8" />

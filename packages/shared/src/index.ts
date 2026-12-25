@@ -8,7 +8,12 @@ export type User = Schemas['UserOut'];
 export type Track = Schemas['TrackOut'];
 export type Section = Schemas['SectionOut'];
 export type Analysis = Schemas['AnalysisOut'];
+export type Crate = Schemas['CrateOut'];
 export type Match = Schemas['MatchOut'];
+export type Mix = Schemas['MixOut'];
+export type MixSummary = Schemas['MixSummaryOut'];
+export type MixPlan = Schemas['PlanOut'];
+export type Ramp = Schemas['RampOut'];
 export type Genre = NonNullable<
   NonNullable<operations['upload_track_tracks_post']['parameters']['query']>['genre']
 >;

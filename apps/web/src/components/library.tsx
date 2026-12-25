@@ -1,28 +1,19 @@
 'use client';
 
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { withFilter } from '@/lib/format';
-import { tracksQuery } from '@/lib/queries';
 import { Button } from './button';
-import { ErrorNote } from './error-note';
-import { INPUT } from './field';
-import { SearchIcon } from './icons';
-import { TrackRow, TrackRowHeader } from './track-row';
+import { SearchBox } from './search-box';
+import { TrackList } from './track-list';
 import { UploadPanel } from './upload-panel';
 import { useUpload } from './upload-provider';
-
-const TYPING_PAUSE_MS = 300;
 
 export function Library() {
   // The search lives in the URL, so it is still there after opening a song and going back.
   const params = useSearchParams();
   const search = params.get('q') ?? '';
   const mine = params.get('mine') === '1';
-  const tracks = useInfiniteQuery(tracksQuery(search, mine));
-  // By id, because a song added since the first page pushes its last song onto the next page too.
-  const rows = [...new Map(tracks.data?.pages.flat().map((track) => [track.id, track])).values()];
 
   const { upload, stop } = useUpload();
   const [open, setOpen] = useState(false);
@@ -71,47 +62,12 @@ export function Library() {
       </p>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchBox search={search} />
+        <SearchBox search={search} onSearch={(value) => setFilter('q', value)} />
         <Filter mine={mine} />
       </div>
 
       <div className="mt-4">
-        {tracks.isPending && <ListSkeleton />}
-        {tracks.isError && rows.length === 0 && (
-          <ErrorNote message={tracks.error.message} onRetry={() => tracks.refetch()} />
-        )}
-        {tracks.isSuccess && rows.length === 0 && (
-          <p className="py-10 text-title break-words text-muted">
-            {search
-              ? `Nothing found for "${search}".`
-              : 'No songs yet. Upload one to see its beats, key and sections.'}
-          </p>
-        )}
-        {rows.length > 0 && (
-          <div className="overflow-hidden rounded-lg border border-card-edge bg-paper shadow-card">
-            <TrackRowHeader />
-            <ul>
-              {rows.map((track) => (
-                <TrackRow key={track.id} track={track} />
-              ))}
-            </ul>
-          </div>
-        )}
-        {rows.length > 0 && tracks.isError && (
-          <div className="mt-4">
-            <ErrorNote message={tracks.error.message} />
-          </div>
-        )}
-        {tracks.hasNextPage && (
-          <div className="mt-6 flex justify-center">
-            <Button
-              onClick={() => tracks.fetchNextPage()}
-              aria-disabled={tracks.isFetchingNextPage}
-            >
-              {tracks.isFetchingNextPage ? 'Loading' : 'Show more'}
-            </Button>
-          </div>
-        )}
+        <TrackList search={search} mine={mine} />
       </div>
     </>
   );
@@ -120,40 +76,6 @@ export function Library() {
 /** Reads the address at this moment, because the other filter may have just changed too. */
 function setFilter(name: 'q' | 'mine', value: string) {
   window.history.replaceState(null, '', withFilter(window.location.search, name, value));
-}
-
-function SearchBox({ search }: { search: string }) {
-  const box = useRef<HTMLInputElement>(null);
-  const timer = useRef(0); // 0 when nobody is typing
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  // The Library link clears the search in the address, so the box has to follow.
-  useEffect(() => {
-    if (timer.current === 0 && box.current!.value.trim() !== search) box.current!.value = search;
-  }, [search]);
-
-  return (
-    <div className="relative flex-1">
-      <SearchIcon className="pointer-events-none absolute top-3 left-3 size-5 text-muted" />
-      <input
-        ref={box}
-        type="search"
-        aria-label="Search by title or artist"
-        placeholder="Title or artist"
-        maxLength={200}
-        defaultValue={search}
-        onChange={(event) => {
-          const value = event.target.value.trim();
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => {
-            timer.current = 0;
-            setFilter('q', value);
-          }, TYPING_PAUSE_MS);
-        }}
-        className={`${INPUT} pl-10`}
-      />
-    </div>
-  );
 }
 
 function Filter({ mine }: { mine: boolean }) {
@@ -175,19 +97,6 @@ function Filter({ mine }: { mine: boolean }) {
     >
       {option('All songs', false)}
       {option('My uploads', true)}
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div role="status" className="rounded-lg border border-card-edge bg-paper">
-      <span className="sr-only">Loading songs</span>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="flex h-17 items-center border-b border-rule px-5 last:border-0">
-          <div className="h-4 w-48 rounded-sm bg-raised" />
-        </div>
-      ))}
     </div>
   );
 }

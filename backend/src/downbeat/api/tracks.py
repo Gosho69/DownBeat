@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select
 
 from downbeat.analysis.audio import MAX_BYTES
 from downbeat.api.deps import CurrentUser, Db, VisibleTrack, existing
-from downbeat.api.schemas import MAX_ID, AnalysisOut, Genre, TrackOut
+from downbeat.api.schemas import MAX_ID, NO_NUL, AnalysisOut, Genre, TrackOut
 from downbeat.core.files import UPLOADS, analysis_path, data_path, preview_path
 from downbeat.db.models import Track
 from downbeat.worker.queue import enqueue_analysis
@@ -24,8 +24,6 @@ EXTENSIONS = {".mp3", ".wav", ".flac", ".aiff", ".aif", ".m4a", ".aac", ".ogg"}
 
 MAX_WAITING = 20  # per user, because one worker analyses the tracks of everyone
 MIN_FREE_BYTES = 2 * 2**30  # the database, Redis and the mixes need some of the disk too
-
-NO_NUL = r"^[^\x00]*$"  # Postgres can't store this character in a text
 
 # Shows a file picker for the upload in /docs.
 RAW_BODY = {

@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { logout as sendLogout } from '@/lib/api';
 import { endSession, meQuery } from '@/lib/queries';
 import { ErrorNote } from './error-note';
-import { LibraryIcon, LogOutIcon } from './icons';
+import { LibraryIcon, LogOutIcon, StudioIcon } from './icons';
 import { Logo } from './logo';
 import { UploadProvider } from './upload-provider';
 
@@ -47,7 +47,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <UploadProvider>
       <div className="flex flex-1 flex-col lg:flex-row">
-        <Sidebar email={me.data.email} atLibrary={pathname === '/library'} logout={logout} />
+        <Sidebar email={me.data.email} pathname={pathname} logout={logout} />
         <main className="min-w-0 flex-1 px-4 py-6 sm:p-10">
           <div className="mx-auto max-w-[1200px]">{children}</div>
         </main>
@@ -56,13 +56,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+// `inside` are the pages that belong to each one, like a song to the library.
+const PAGES = [
+  { href: '/library', name: 'Library', icon: LibraryIcon, inside: /^\/(library|tracks)\b/ },
+  { href: '/studio', name: 'Studio', icon: StudioIcon, inside: /^\/studio\b/ },
+];
+
 type SidebarProps = {
   email: string;
-  atLibrary: boolean;
+  pathname: string;
   logout: { mutate: () => void; isPending: boolean; isError: boolean };
 };
 
-function Sidebar({ email, atLibrary, logout }: SidebarProps) {
+function Sidebar({ email, pathname, logout }: SidebarProps) {
   return (
     <header className="flex flex-wrap items-center gap-x-2 border-b border-card-edge bg-sidebar px-4 py-2 sm:px-10 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-r lg:border-b-0 lg:p-4">
       <Link
@@ -71,16 +77,22 @@ function Sidebar({ email, atLibrary, logout }: SidebarProps) {
       >
         <Logo />
       </Link>
-      {/* On a phone the logo is the way to the library. */}
-      <nav aria-label="Main" className="hidden sm:block">
-        <Link
-          href="/library"
-          aria-current={atLibrary ? 'page' : 'true'}
-          className="relative flex h-11 items-center gap-3 rounded-md border border-card-edge bg-paper px-3 font-semibold shadow-card before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm before:bg-main-strong"
-        >
-          <LibraryIcon />
-          Library
-        </Link>
+      {/* On a phone the pages get a line of their own under the logo. */}
+      <nav
+        aria-label="Main"
+        className="order-last grid w-full grid-cols-2 gap-2 sm:order-none sm:flex sm:w-auto lg:flex-col lg:gap-1"
+      >
+        {PAGES.map(({ href, name, icon: PageIcon, inside }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={pathname === href ? 'page' : inside.test(pathname) ? 'true' : undefined}
+            className="relative flex h-11 items-center gap-3 rounded-md border border-transparent px-3 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-sm hover:bg-raised aria-[current]:border-card-edge aria-[current]:bg-paper aria-[current]:font-semibold aria-[current]:shadow-card aria-[current]:before:bg-main-strong"
+          >
+            <PageIcon />
+            {name}
+          </Link>
+        ))}
       </nav>
       <div className="lg:mt-auto">
         <p className="hidden truncate px-3 text-muted lg:block" title={email}>
