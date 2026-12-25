@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { titleFont } from '@/lib/format';
 import { colors, space } from '@/lib/theme';
 import { Text } from './text';
 
@@ -22,7 +23,7 @@ export function Screen({ title, back, action, children }: Props) {
           role="heading"
           numberOfLines={2}
           maxFontSizeMultiplier={1.2}
-          style={styles.title}
+          style={[styles.title, titleFont(title)]}
         >
           {title}
         </Text>

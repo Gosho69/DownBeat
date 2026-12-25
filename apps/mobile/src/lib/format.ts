@@ -34,6 +34,14 @@ export function describe({ title, artist, bpm, key_camelot: key }: Track): strin
   return parts.filter(Boolean).join(', ');
 }
 
+// Archivo has only Latin letters. In a title like "Нощен град" the phone would use its own thin font.
+const NOT_LATIN = /[^\u0000-\u024f\u1e00-\u1eff\u2000-\u20bf]/;
+
+/** The style that gives a title in other letters a font that has them. */
+export function titleFont(title: string) {
+  return NOT_LATIN.test(title) ? { fontFamily: 'IBMPlexSans-SemiBold' } : null;
+}
+
 const SIZES = [52, 44, 38, 32, 28, 24, 20];
 const SPACE = 0.3;
 
