@@ -1,7 +1,7 @@
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { uuid } from 'expo';
 import { useCallback, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/button';
 import { CardList } from '@/components/card-list';
 import { CrateRow } from '@/components/crate-row';
@@ -30,7 +30,7 @@ export default function Crates() {
     // By now there can be 50 others, made on another phone.
     const problem = newCrateProblem(crates);
     if (problem) setToast({ text: problem });
-    else if (act(...restoreCrate(crate))) setToast(null);
+    else if (act(...restoreCrate(crate))) setToast({ text: `${crate.name} is back` });
   }, []);
 
   // A crate is deleted on its page and this one opens. Undo is there until the user goes on.
@@ -55,8 +55,8 @@ export default function Crates() {
   function create(name: string) {
     setNaming(false);
     if (!act({ type: 'saveCrate', crateId: uuid.v4(), name })) return;
-    setToast(null);
-    AccessibilityInfo.announceForAccessibility(`${name} created`);
+    // In a long list the new crate is below the screen.
+    setToast({ text: `${name} created` });
   }
 
   return (
