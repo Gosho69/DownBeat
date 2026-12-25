@@ -146,3 +146,43 @@ class Swipe(Base):
     decided_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class DjSet(Base):
+    """Songs in the order one user wants to play them, and the full mix made from them."""
+
+    __tablename__ = "sets"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'queued', 'rendering', 'ready', 'failed')",
+            name="sets_status_check",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(20), server_default="draft")  # of the full mix
+    error: Mapped[str | None] = mapped_column(Text)
+    duration_s: Mapped[float | None]  # of the full mix
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class SetTrack(Base):
+    """A song in a set, and the transition that leads into it from the song before."""
+
+    __tablename__ = "set_tracks"
+    __table_args__ = (CheckConstraint("choice BETWEEN 1 AND 5", name="set_tracks_choice_check"),)
+
+    set_id: Mapped[int] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), primary_key=True)
+    # Only the order counts: when a track is deleted, its number is missing.
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    # Indexes, because deleting a track or a mix has to find its rows here.
+    track_id: Mapped[int] = mapped_column(ForeignKey("tracks.id", ondelete="CASCADE"), index=True)
+    mix_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mixes.id", ondelete="SET NULL"), index=True
+    )
+    choice: Mapped[int | None]  # number of the plan the user picked, empty = automatic
+    start_s: Mapped[float | None]  # when the song is first heard in the full mix
