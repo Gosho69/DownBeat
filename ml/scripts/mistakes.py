@@ -47,6 +47,8 @@ MIN_ENERGY = 0.5  # score of B0's energy term: no jump or hole of more than 6 dB
 KEY_SURE = 0.5  # with a lower key confidence we can't say what clashes
 BASS_HEARD_DB = -10.0  # bass louder than this against the full mix
 TWO_SINGERS_BARS = 2  # bars with both singers clearly heard
+SILENT_DB = -50.0  # changes below this level are not heard
+CLEAR_CHANGE_DB = 3.0  # in the five levels together, where a section starts
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,22 @@ def heard_sections(m: Mix) -> list[float]:
     first, last = m.c.length_bars / 2, m.c.length_bars / 2 + half_clip(m) - 1
     starts = [(s - m.c.entry_bar) / m.tempo.b_bars_per_bar for s in section_starts(m.b)]
     return [s for s in starts if first <= s <= last]
+
+
+def clear_start(track: Analysis, bar: int) -> bool:
+    """The levels show that a section starts at this bar, and not up to 3 bars beside it.
+
+    The section model is sometimes a few bars off. Then the good and the broken version would
+    be the wrong way round.
+    """
+    levels = np.maximum(track.bar_levels, SILENT_DB)
+    near = range(bar - 3, bar + 4)
+    if near[0] < SHORTEST_PHRASE or near[-1] + SHORTEST_PHRASE > len(levels):
+        return False
+    before = [levels[i - SHORTEST_PHRASE : i].mean(axis=0) for i in near]
+    after = [levels[i : i + SHORTEST_PHRASE].mean(axis=0) for i in near]
+    change = np.linalg.norm(np.subtract(after, before), axis=1)
+    return change[3] >= CLEAR_CHANGE_DB and change.argmax() == 3
 
 
 def on_phrase(m: Mix) -> bool:
@@ -154,8 +172,14 @@ def phrase(m: Mix, rng: random.Random) -> Broken | None:
         if not has_room(moved) or c.entry_bar in phrase_starts(m.b) or not is_clean(moved):
             continue
         sections = heard_sections(moved)
-        # At half time 2 bars of B are 4 bars of A, which is on the count again.
-        if sections and all(s % SHORTEST_PHRASE != 0 for s in sections):
+        # At half time 2 bars of B are 4 bars of A, which is on the count again. The basses are
+        # swapped in the middle of a blend, so a section that starts there sounds right too.
+        counts = (0, m.c.length_bars / 2)
+        if not sections or any((s - c0) % SHORTEST_PHRASE == 0 for s in sections for c0 in counts):
+            continue
+        heard = {round(x.c.entry_bar + s * m.tempo.b_bars_per_bar)
+                 for x in (m, moved) for s in heard_sections(x)}  # fmt: skip
+        if all(clear_start(m.b, bar) for bar in heard):
             return Broken(c)
     return None
 

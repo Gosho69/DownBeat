@@ -54,6 +54,19 @@ def test_no_phrase_mistake_without_a_section_start_to_hear(track):
     assert set(tries("phrase", m)) == {None}
 
 
+@pytest.mark.parametrize("off", [-2, 0, 2])
+def test_no_phrase_mistake_where_the_levels_show_another_section_start(track, off):
+    levels = track().bar_levels
+    b = track(bar_levels=levels[:1] * (16 + off) + levels[16:17] * (80 - off))
+    assert any(tries("phrase", mix(track(), b, CUT))) == (off == 0)
+
+
+def test_no_phrase_mistake_that_starts_a_section_on_the_bass_swap(track):
+    m = mix(track(), track(), Candidate("short_blend", 64, 12, 4))
+    assert heard_sections(m) == [4]  # 2 bars earlier is the middle of the blend
+    assert set(tries("phrase", m)) == {None}
+
+
 @pytest.mark.parametrize("b_bpm", [120, 60, 240])
 def test_shifted_beats_never_meet_again(track, b_bpm):
     m = mix(track(), track(b_bpm), SHORT)

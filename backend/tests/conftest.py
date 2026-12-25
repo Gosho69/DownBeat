@@ -17,13 +17,16 @@ def track():
         for label, bars in song:
             sections.append(Section(label, first * bar_s, (first + bars) * bar_s, first, bars))
             first += bars
+        # Softer drums outside verses and choruses, so the levels show where a section starts.
+        soft = {i for s in sections if s.label in ("intro", "break", "outro")
+                for i in range(s.first_bar, s.first_bar + s.n_bars)}  # fmt: skip
         fields = dict(
             file=f"{bpm:g}.mp3", duration_s=n * bar_s, genre_group=genre, bpm=bpm, offset_s=0.0,
             steady_tempo=True, grid_error_ms=0.0, octave_fix="none", downbeat_agreement=1.0,
             key="", camelot=camelot, key_confidence=1.0, lufs=-14.0, peak_db=0.0, beats=[],
             downbeats=[], bars=[i * bar_s for i in range(n)], phrases=[], sections=sections,
-            bar_levels=[[level, level, level, -10.0 if i in vocals else -90.0, level]
-                        for i in range(n)],
+            bar_levels=[[level, level, level, -10.0 if i in vocals else -90.0,
+                         level - 6 * (i in soft)] for i in range(n)],
         )  # fmt: skip
         return Analysis(**(fields | changes))
 
