@@ -42,7 +42,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
-  if (!me.data) return null; // a moment, until we know who this is
+  // A moment, until we know who this is.
+  if (!me.data) return <main className="p-6 text-muted sm:p-10">Loading</main>;
 
   return (
     <UploadProvider>

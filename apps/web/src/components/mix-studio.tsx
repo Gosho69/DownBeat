@@ -165,8 +165,8 @@ function DeckInfo({ letter, track }: { letter: 'A' | 'B'; track: Track }) {
         }`}
       >
         <p className="line-clamp-3 min-w-0 text-title font-semibold wrap-anywhere">{track.title}</p>
-        <p className="flex shrink-0 gap-x-4 font-mono text-data">
-          <span>
+        <p className="flex shrink-0 gap-x-2 font-mono text-data sm:gap-x-4">
+          <span className="whitespace-nowrap">
             {track.bpm?.toFixed(1)}{' '}
             <span className="font-sans text-label text-console-muted">BPM</span>
           </span>

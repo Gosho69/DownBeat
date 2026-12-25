@@ -105,9 +105,12 @@ body {
   line-height: 1.5;
 }
 
-:focus-visible {
-  outline: 3px solid var(--light);
-  outline-offset: 2px;
+/* In the base layer, so that a class like outline-none on an element still wins. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--light);
+    outline-offset: 2px;
+  }
 }
 
 /* Archivo is used in its expanded width for display text only. */
