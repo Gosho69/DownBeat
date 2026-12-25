@@ -3,7 +3,6 @@
 import copy
 import json
 from collections import Counter
-from types import SimpleNamespace
 
 import blind_test
 import numpy as np
@@ -181,12 +180,17 @@ def test_the_worker_warms_up_before_it_takes_jobs(monkeypatch):
     from downbeat.worker import main
 
     steps = []
+
+    def connect(self, *args, **kwargs):
+        steps.append("connect")  # first, see main()
+        self._stop_requested = False
+
+    monkeypatch.setattr(main.SimpleWorker, "__init__", connect)
+    monkeypatch.setattr(main.SimpleWorker, "work", lambda self: steps.append("work"))
     for name in ("fail_interrupted", "queue_waiting", "warm_up"):
         monkeypatch.setattr(main, name, lambda name=name: steps.append(name))
-    worker = SimpleNamespace(work=lambda: steps.append("work"))
-    monkeypatch.setattr(main, "SimpleWorker", lambda *args, **kwargs: worker)
     main.main()
-    assert steps == ["fail_interrupted", "queue_waiting", "warm_up", "work"]
+    assert steps == ["connect", "fail_interrupted", "queue_waiting", "warm_up", "work"]
 
 
 def test_without_a_model_the_rules_decide(track, tmp_path, monkeypatch, caplog):
