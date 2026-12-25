@@ -1,8 +1,11 @@
 """Background jobs. RQ calls these functions with the id of the track or the mix."""
 
+import logging
+import time
 from pathlib import Path
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from downbeat.analysis import Analysis, AudioError, analyse, load, save
 from downbeat.analysis.preview import make_preview
@@ -15,6 +18,10 @@ from downbeat.mixing.techniques import TECHNIQUES
 from downbeat.render.files import write_variants
 from downbeat.scorer.pick import pick_by_sound
 from downbeat.worker.queue import clear_queue, enqueue_analysis, enqueue_mix
+
+log = logging.getLogger(__name__)
+
+SAVE_WAIT_S = 5
 
 
 def analyse_track(track_id: int) -> None:
@@ -96,21 +103,32 @@ def columns(result: Analysis) -> dict:
 
 
 def update_track(track_id: int, **values) -> None:
-    with SessionLocal() as db:
-        db.execute(update(Track).where(Track.id == track_id).values(**values))
-        db.commit()
+    save_row(Track, track_id, values)
 
 
 def update_mix(mix_id: int, **values) -> None:
-    with SessionLocal() as db:
-        db.execute(update(Mix).where(Mix.id == mix_id).values(**values))
-        db.commit()
+    save_row(Mix, mix_id, values)
+
+
+def save_row(table: type[Track] | type[Mix], row_id: int, values: dict) -> None:
+    """Try until the database answers, so that a break in the connection doesn't cost a finished
+    mix. The time limit of the job ends this too."""
+    while True:
+        try:
+            with SessionLocal() as db:
+                db.execute(update(table).where(table.id == row_id).values(**values))
+                db.commit()
+            return
+        except OperationalError:
+            log.warning("The database can't be reached, trying again in %d seconds", SAVE_WAIT_S)
+            time.sleep(SAVE_WAIT_S)
 
 
 def fail_interrupted() -> None:
     """Mark tracks and mixes that a stopped worker left half done.
 
-    Runs when the worker starts. There is only one worker, so no other job is running then.
+    Runs when the worker starts and after a job that went wrong. There is only one worker, so no
+    other job is running then.
     """
     with SessionLocal() as db:
         db.execute(
@@ -129,7 +147,7 @@ def fail_interrupted() -> None:
 def queue_waiting() -> None:
     """Queue all waiting tracks and mixes again, because Redis may have lost their jobs.
 
-    Runs when the worker starts. The queue is emptied before we read the database, so nothing
+    Runs after fail_interrupted(). The queue is emptied before we read the database, so nothing
     is done twice, and a job that the API adds in between is not lost.
     """
     clear_queue()
