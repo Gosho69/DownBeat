@@ -138,6 +138,11 @@ The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt`.
 GB) is downloaded with the first mix. If the file or MuQ is missing, or the beats of the two songs
 can't be matched, the rules decide alone.
 
+On an M4 Pro the setting adds about 14 seconds to a mix (median of 12 pairs of songs), and about
+30 to the first one after the worker starts. Probably about two thirds of that is rendering the
+extra mixes one after another. If the setting becomes the default, render them at the same time in
+`sound_scores()`: with 4 threads the rendering took half as long in a trial on a 4-core machine.
+
 To hear if MixScorer chooses better than the rules, analyse about 30 of your own songs with
 `uv run downbeat analyse <song>` from `backend/`. Then, from the main folder:
 
