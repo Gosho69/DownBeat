@@ -60,6 +60,9 @@ make analyse-all    # takes many hours, can be stopped and started again
 make load-library
 ```
 
+Stop `make dev` before you run `make load-library` again. A mix that is being made at that moment would
+keep the old bars of a song that has a new analysis.
+
 ## Run
 
 ```bash
@@ -148,13 +151,14 @@ file that explains how to perform it on the DDJ-FLX4. It needs the packages from
 ## Make a set
 
 In the web app, open Sets, make a new set and add 2 to 10 songs in the order you want. Make
-transitions gives you five mixes for every two neighbours, like in Studio. DownBeat chooses one for
-each, so that every song still has room to play between its two transitions, and you can pick
-another one. Mixes that you already have of two neighbours are used again. Export full mix then renders the whole set as one MP3 (`data/sets/`).
+transitions gives you five mixes for every two neighbours, like in Studio, and uses the ones that
+you already have. DownBeat chooses one for each, so that every song still has room to play between
+its two transitions, and you can pick another one. Export full mix then renders the whole set as one
+MP3 (`data/sets/`).
 
 After a transition the new song goes back to its own tempo in small steps. A change to the order or
-to a transition deletes the exported mix, so export it again. When a song is analysed again, its old mixes no longer
-fit: they show as failed, and Make transitions makes them again.
+to a transition deletes the exported mix, so export it again. When a song is analysed again, its old
+mixes no longer fit: they show as failed, and Make transitions makes them again.
 
 ## Train MixScorer
 
