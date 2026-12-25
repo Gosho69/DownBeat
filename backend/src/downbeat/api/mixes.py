@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import defer
 
 from downbeat.analysis import Analysis, load
-from downbeat.api.deps import CurrentUser, Db, VisibleMix, VisibleTrack, existing, find_track
+from downbeat.api.deps import CurrentUser, Db, VisibleMix, VisibleTrack, existing, find_track, sound
 from downbeat.api.schemas import MAX_ID, MatchOut, MixIn, MixOut, MixSummaryOut, TrackOut
 from downbeat.core.files import analysis_path, mix_folder
 from downbeat.db.models import Mix, Track
@@ -78,7 +78,7 @@ def get_mix_audio(
     if number > len(mix.plans):
         raise HTTPException(404, "Mix not found")
     technique = mix.plans[number - 1]["technique"]
-    return FileResponse(existing(mix_folder(mix.id) / f"{number}-{technique}.mp3"))
+    return sound(mix_folder(mix.id) / f"{number}-{technique}.mp3")
 
 
 @router.get("/tracks/{track_id}/matches")

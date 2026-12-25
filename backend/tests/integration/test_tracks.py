@@ -59,6 +59,7 @@ def test_upload_is_stored_and_analysed(api, analysed, data_dir, run_jobs):
     assert "file" not in analysis
     part = client.get(f"/tracks/{track_id}/audio", headers={"Range": "bytes=0-3"})
     assert (part.status_code, part.content) == (206, b"some")
+    assert part.headers["cache-control"] == "no-store"  # or the next user could open it
 
 
 def test_upload_gets_a_preview_and_keeps_its_genre(api, run_jobs):
@@ -66,7 +67,8 @@ def test_upload_gets_a_preview_and_keeps_its_genre(api, run_jobs):
     track_id = upload(client, genre="latin").json()["id"]
     assert client.get(f"/tracks/{track_id}/preview").status_code == 409
     run_jobs()
-    assert client.get(f"/tracks/{track_id}/preview").content == b"a preview"
+    preview = client.get(f"/tracks/{track_id}/preview")
+    assert (preview.content, preview.headers["cache-control"]) == (b"a preview", "no-store")
     assert client.get(f"/tracks/{track_id}").json()["genre"] == "latin"
     assert client.get(f"/tracks/{track_id}/analysis").json()["genre_group"] == "latin"
     assert upload(client, genre="polka").status_code == 422
