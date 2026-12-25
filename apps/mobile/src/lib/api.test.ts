@@ -167,6 +167,22 @@ test('a dead network ends after ten seconds', async () => {
   expect(store.getSession()).toEqual(EXPIRED);
 });
 
+test('a keychain that refuses to save does not stop a refresh', async () => {
+  mockKeychainBroken = true;
+  await client.api('/crates');
+  expect(store.getSession()).toMatchObject({ accessToken: 'new' });
+  expect(savedSession()).toEqual(EXPIRED); // its refresh token is still good for the next start
+});
+
+test('logging out works when the keychain refuses to save, also after a restart', async () => {
+  mockKeychainBroken = true;
+  client.logout();
+  expect(store.getSession()).toBeNull();
+  await tick();
+  restart();
+  expect(store.getSession()).toBeNull();
+});
+
 test.each([
   ['403 page', { status: 403, body: '<html>' }],
   ['404 as other JSON', { status: 404, body: { error: 'not found' } }],
