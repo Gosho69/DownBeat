@@ -1,6 +1,7 @@
 """Lets MixScorer choose where the five mixes start, by listening to them.
 
-This is off until a listening test shows that it helps: set USE_MIXSCORER=true in .env.
+This is off, because a listening test did not show that it helps (see the README). To turn it on,
+set USE_MIXSCORER=true in .env.
 
 The rules choose the five mixes: which techniques and lengths, and roughly where. For each one we
 render up to three more mixes with the same moves on the mixer that start somewhere else. The

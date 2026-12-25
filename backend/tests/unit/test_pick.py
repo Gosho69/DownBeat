@@ -3,6 +3,7 @@
 import copy
 import json
 from collections import Counter
+from types import SimpleNamespace
 
 import blind_test
 import numpy as np
@@ -166,9 +167,25 @@ def test_the_worker_loads_the_models_before_the_first_mix(model_there, monkeypat
     monkeypatch.setattr(pick, "load_muq", lambda device: 1 / 0)
     pick.warm_up()  # no internet, for example: the worker still starts
     assert "can't be loaded" in caplog.text
+    loaded.clear()
     monkeypatch.setattr(pick.settings, "use_mixscorer", False)
-    monkeypatch.setattr(pick, "load_scorer", None)
     pick.warm_up()
+    monkeypatch.setattr(pick.settings, "use_mixscorer", True)
+    pick.model_path().unlink()
+    pick.warm_up()
+    assert loaded == []
+
+
+def test_the_worker_warms_up_before_it_takes_jobs(monkeypatch):
+    from downbeat.worker import main
+
+    steps = []
+    for name in ("fail_interrupted", "queue_waiting", "warm_up"):
+        monkeypatch.setattr(main, name, lambda name=name: steps.append(name))
+    worker = SimpleNamespace(work=lambda: steps.append("work"))
+    monkeypatch.setattr(main, "SimpleWorker", lambda *args, **kwargs: worker)
+    main.main()
+    assert steps == ["fail_interrupted", "queue_waiting", "warm_up", "work"]
 
 
 def test_without_a_model_the_rules_decide(track, tmp_path, monkeypatch, caplog):
@@ -216,10 +233,10 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
     rng = np.random.default_rng(0)
     sounds = {t.file: Audio(rng.normal(size=(int(t.duration_s * 8000), 2)) * 0.1, 8000)
               for t in (a, b)}  # fmt: skip
-    batches, rows = [], []
+    batches, rows, devices = [], [], []
 
     def fake_embed(clips, device):
-        assert device == "cpu"
+        assert device == "other"
         batches.append(len(clips))
         return clips[:, 5000:5004]  # four samples say which clip this is
 
@@ -229,11 +246,12 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
 
     monkeypatch.setattr(pick, "decode", sounds.get)
     monkeypatch.setattr(pick, "embed", fake_embed)
-    monkeypatch.setattr(pick, "load_muq", lambda device: None)
+    monkeypatch.setattr(pick, "load_muq", lambda device: devices.append(device))
     monkeypatch.setattr(model, "input_row", fake_row)
     monkeypatch.setattr(pick, "load_scorer", lambda path: (lambda x: x[:, 0], {"input": {}}))
     plans = [p for plan in build_variants(a, b) for p in (plan, *similar_plans(a, b, plan))]
-    assert pick.sound_scores(a, b, plans, "cpu") == list(range(1, len(plans) + 1))
+    assert pick.sound_scores(a, b, plans, "other") == list(range(1, len(plans) + 1))
+    assert devices == ["other"]
     assert max(batches) <= pick.BATCH < len(plans)
     sound_a, sound_b = sounds[a.file], sounds[b.file]
     for plan, (clips, numbers) in zip(plans, rows, strict=True):
@@ -247,6 +265,16 @@ def test_every_plan_is_scored_with_its_own_clips(track, model_there, monkeypatch
         for name, clip in right.items():
             assert clips[name] == pytest.approx(clip[5000:5004]), name
         assert numbers == transition_features(a, b, plan)
+
+
+def test_the_scorer_gets_the_device(track, model_there, monkeypatch):
+    devices = []
+    monkeypatch.setattr(
+        pick, "sound_scores", lambda a, b, plans, device: devices.append(device) or [0] * len(plans)
+    )
+    a, b = track(), track(124)
+    pick.pick_by_sound(a, b, build_variants(a, b), "other")
+    assert devices == ["other"]
 
 
 def test_the_same_mix_is_only_rendered_once(track, model_there, monkeypatch):
@@ -316,7 +344,8 @@ def test_blind_test_from_clips_to_result(blind):
     blind_test.make_clips(songs, 6)
     key = blind_test.read_csv(blind_test.hidden("key.csv"))
     assert 4 <= len(key) <= 6 and len(written) == 2 * len(key)
-    assert {r["1"] for r in key} == {"rules", "model"}  # in both orders
+    first = [r["1"] for r in key]
+    assert abs(first.count("rules") - first.count("model")) <= 1
     used = {(r["a"], r["b"]) for r in key}
     assert not used & {(b, a) for a, b in used}
     for r in key:
@@ -345,7 +374,10 @@ def test_blind_test_stops_when_the_model_fails_and_leaves_no_old_sheet(blind, mo
     assert not blind_test.sheet().exists() and not blind_test.hidden("key.csv").exists()
 
 
-@pytest.mark.parametrize("save", ["number;better;notes\np01;1;\n", "\ufeffnumber,better\np01,1\n"])
+@pytest.mark.parametrize(
+    "save",
+    ["number;better;notes\np01;1;\n", "number\tbetter\np01\t1\n", "\ufeffnumber,better\np01,1\n"],
+)
 def test_blind_test_never_deletes_answers_from_a_spreadsheet(blind, save):
     songs, _ = blind
     blind_test.make_clips(songs, 2)
@@ -363,3 +395,13 @@ def test_blind_report_reads_a_sheet_from_a_spreadsheet(blind, comma, encoding):
     blind_test.sheet().write_text(filled, encoding=encoding)
     blind_test.report()
     assert json.loads(blind_test.RESULT.read_text())["equal"] == 2
+
+
+def test_blind_test_keeps_a_sheet_it_cannot_read(blind):
+    songs, _ = blind
+    blind_test.make_clips(songs, 2)
+    blind_test.sheet().write_text("number,better,notes\np01,1,по-добре\n", encoding="cp1251")
+    for step in (blind_test.report, lambda: blind_test.make_clips(songs, 2)):
+        with pytest.raises(SystemExit, match="UTF-8"):
+            step()
+    assert blind_test.sheet().exists()

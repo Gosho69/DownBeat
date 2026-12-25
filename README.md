@@ -127,21 +127,21 @@ embeddings, a new listening check and a new training.
 ## MixScorer in the app
 
 The rules choose the five mixes: the techniques, the lengths and where they start. MixScorer can
-move them to other places, but that is off until the listening test below shows that it helps. To
-turn it on, set `USE_MIXSCORER=true` in `.env`, and restart the worker. Then, for each mix the
-worker renders up to three more mixes with the same moves that start at other bars, and MixScorer
-picks the one it scores highest. Its raw scores only compare mixes of the same two songs with the
-same moves, so the app doesn't show them. It learned to hear mistakes in a mix. Whether it also
-finds better places is not known yet.
+move them to other places, but that is off, because the listening test below didn't show that it
+helps. To turn it on, set `USE_MIXSCORER=true` in `.env`, and restart the worker. Then, for each
+mix the worker renders up to three more mixes with the same moves that start at other bars, and
+MixScorer picks the one it scores highest. Its raw scores only compare mixes of the same two songs
+with the same moves, so the app doesn't show them. It learned to hear mistakes in a mix. Whether
+it also finds better places is not known yet.
 
 The model file is not in git. Copy `model.pt` to `models/mixscorer/v1/model.pt`. MuQ (about 1.3
 GB) is downloaded when the worker starts. If the file or MuQ is missing, or the beats of the two
 songs can't be matched, the rules decide alone.
 
-On an M4 Pro the setting adds about 14 seconds to a mix (median of 12 pairs of songs), and about
-30 to the first one after the worker starts. Probably about two thirds of that is rendering the
-extra mixes one after another. If the setting becomes the default, render them at the same time in
-`sound_scores()`: with 4 threads the rendering took half as long in a trial on a 4-core machine.
+On an M4 Pro the setting adds about 14 seconds to a mix (median of 12 pairs of songs). Probably
+about two thirds of that is rendering the extra mixes one after another. If the setting becomes the
+default, render them at the same time in `sound_scores()`: with 4 threads the rendering took half as
+long in a trial on a 4-core machine.
 
 To hear if MixScorer chooses better than the rules, analyse about 30 of your own songs with
 `uv run downbeat analyse <song>` from `backend/`. Then, from the main folder:
@@ -151,9 +151,15 @@ make blind-test     # pairs of mixes in data/checks/blind/, fill in all of sheet
 make blind-report   # after that: whose mixes you liked better
 ```
 
-The test has 20 pairs. If all have a clear answer, one side needs 15 of them. That is little: if
-you really preferred MixScorer in 70% of all mixes, the test would still miss it more than half
-the time. So without a clear win the rules stay, but that doesn't prove they are better.
+**Result of version 1** (25 December 2026, one listener, 20 pairs): MixScorer better 1, the rules
+better 7, equal 12, p = 0.07. So the setting stays off. The test doesn't show that MixScorer helps,
+and it doesn't show that it is worse either:
+
+- All 8 clear answers were the second sound of the pair, and the rules' mix happened to be second in
+  14 of the 20 pairs. Then 8 choices of the second sound at random give the rules 7 or more in 19%
+  of cases. The script now puts each side first equally often.
+- 20 pairs are few. Even if all have a clear answer, one side needs 15 of them, so the test
+  misses a real 70% preference for MixScorer more than half the time.
 
 ## Test and lint
 
