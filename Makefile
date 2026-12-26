@@ -5,7 +5,7 @@
         data-jamendo data-splits mixotic-survey mixotic-sources pilot-align pilot-clips pilot-report \
         analyse analyse-all load-library embed-library analyse-check analyse-report sections-check sections-report \
         mix-check mix-report dj-bars clips clips-check clips-report clip-features scorer scorer-final \
-        blind-test blind-report
+        blind-test blind-report backup demo-db demo-web-build demo-setup demo demo-web
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -163,6 +163,50 @@ blind-test: ## Mix your own songs as the rules and as MixScorer choose, to compa
 
 blind-report: ## Count the filled-in blind test sheet
 	cd backend && uv run python ../ml/scripts/blind_test.py
+
+# Backup and demo. The demo runs on a copy of the database in the Postgres on this Mac, so it needs
+# no internet. Homebrew keeps the programs of Postgres in a folder that is not in the PATH.
+export PATH := /opt/homebrew/opt/postgresql@18/bin:$(PATH)
+LOCAL_DATABASE = postgresql+psycopg://localhost:5432
+
+backup: ## Save the database to data/backups/ (only reads from it)
+	cd backend && uv run downbeat backup
+
+demo-setup: demo-db demo-web-build ## Prepare the demo from the newest backup (needs internet)
+
+# Everything goes to a new database and folder first, so an error leaves the last demo as it was.
+# cp -c makes copies that take no space on a Mac until one of the two files changes.
+demo-db: ## Copy the newest backup and the files in data/ for the demo (replaces the last demo)
+	@command -v createdb >/dev/null || { echo "Postgres is missing (see README, Backup and demo)"; exit 1; }
+	@ls data/backups/*.dump >/dev/null 2>&1 || { echo "No backup yet. Run: make backup"; exit 1; }
+	dropdb -h localhost --if-exists --force downbeat_demo_new && createdb -h localhost downbeat_demo_new
+	DATABASE_URL="$(LOCAL_DATABASE)/downbeat_demo_new" $(MAKE) migrate
+	cd backend && DATABASE_URL="$(LOCAL_DATABASE)/downbeat_demo_new" uv run downbeat restore
+	rm -rf data/demo_new && mkdir data/demo_new
+	@for d in audio uploads analysis previews mixes sets; do \
+		test ! -d data/$$d || cp -cR data/$$d data/demo_new/ || exit 1; \
+	done
+	dropdb -h localhost --if-exists --force downbeat_demo && \
+		psql -h localhost -d postgres -qc "ALTER DATABASE downbeat_demo_new RENAME TO downbeat_demo"
+	rm -rf data/demo && mv data/demo_new data/demo
+
+demo-web-build: ## Build the web app for the demo (downloads the fonts)
+	API_URL="$(call env_value,API_URL)" pnpm --filter @downbeat/web build
+
+# The demo has its own files, job queue and login secret, so it can't change anything in the real
+# app. HF_HUB_OFFLINE and UV_NO_SYNC stop Python from looking online for models and packages.
+demo: ## Run the app on the demo database, also without internet (Ctrl+C stops all)
+	@command -v pg_isready >/dev/null || { echo "Postgres is missing (see README, Backup and demo)"; exit 1; }
+	@pg_isready -q -h localhost || { echo "Postgres is off. Run: brew services start postgresql@18"; exit 1; }
+	@redis-cli ping >/dev/null 2>&1 || { echo "Redis is off. Run: brew services start redis"; exit 1; }
+	@test -d data/demo -a -f apps/web/.next/BUILD_ID || { echo "Not ready yet. Run: make demo-setup"; exit 1; }
+	@test -z "$$(lsof -t -iTCP:3000,8000 -sTCP:LISTEN)" || { echo "Port 3000 or 8000 is in use. Stop make dev first."; exit 1; }
+	DATABASE_URL="$(LOCAL_DATABASE)/downbeat_demo" DATA_DIR="$(CURDIR)/data/demo" \
+		REDIS_URL=redis://localhost:6379/1 JWT_SECRET="$(call env_value,JWT_SECRET)-demo" \
+		HF_HUB_OFFLINE=1 UV_NO_SYNC=1 $(MAKE) -j3 dev-api dev-worker demo-web
+
+demo-web:
+	pnpm --filter @downbeat/web start
 
 models: ## Download trained model files (not released yet)
 	@echo "No models released yet. MixScorer v1 is trained, but its file is not on GitHub Releases."

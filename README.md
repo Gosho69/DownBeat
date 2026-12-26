@@ -104,6 +104,44 @@ other styles. Without likes, or before `make embed-library`, all songs are rando
 The app loads 50 songs at a time, so a new user swipes 50 random songs first. Likes and skips change
 the next 50.
 
+## Backup and demo
+
+The demo runs everything on the Mac, with a copy of the database in a local Postgres and a copy of
+the files in `data/`. So it also works when Supabase is paused or there is no internet, and nothing
+in it changes the real app. Install Postgres once:
+
+```bash
+brew install postgresql@18 pgvector
+brew services start postgresql@18
+```
+
+Then prepare it before every demo, with internet:
+
+```bash
+make backup       # saves the database in .env to data/backups/, it only reads from it
+make demo-setup   # copies the newest backup and the files, builds the web app
+```
+
+And show the app, with or without internet. Stop `make dev` first:
+
+```bash
+make demo         # http://localhost:3000, with the same accounts and passwords
+```
+
+What you change in the demo is deleted by the next `make demo-setup`. Before the day, turn the Wi-Fi
+off and upload a song once: the models that analyse a song are downloaded the first time they are used.
+
+For the phone app too, use `make demo API_HOST=0.0.0.0`, see the warning under Run. First open the app
+while `make dev API_HOST=0.0.0.0` runs, until no changes are waiting. Otherwise they go to the demo.
+
+Supabase pauses a free project that nobody uses for about a week. You can resume it in the dashboard.
+If a project is lost, make a new one, turn on `vector`, put its address in `.env` and run
+`make migrate`. Then load the newest backup from `backend/` with `uv run downbeat restore`. It only
+goes into empty tables, so it can't overwrite anything.
+
+A backup has no audio, and it has the emails and password hashes of all users. Copy `data/`,
+`models/` and `.env` to an external disk from time to time, and don't share them.
+
 ## Install the app on a phone
 
 Expo Go needs the Mac to run `make dev-mobile`. An installed app only needs the API
@@ -253,7 +291,8 @@ and it doesn't show that it is worse either:
 
 ```bash
 make test               # backend, web and mobile unit tests
-make test-integration   # needs the migrated database and Redis, leaves nothing behind
+make test-integration   # needs the migrated database and Redis, leaves nothing behind. The backup
+                        # test needs the local Postgres (see Backup and demo), else it is skipped
 make lint               # ruff, ESLint, TypeScript, Prettier
 ```
 
