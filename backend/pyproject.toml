@@ -18,6 +18,8 @@ dependencies = [
     "soundfile",
     "pyjwt",
     "argon2-cffi",
+    "httpx",
+    "cryptography",
 ]
 
 [project.scripts]

@@ -106,8 +106,27 @@ class SwipeIn(BaseModel):
     liked: bool
 
 
+MAX_CRATE_TRACKS = 200
+
+
+def all_different(ids: list[int]) -> list[int]:
+    if len(set(ids)) < len(ids):
+        raise ValueError("The same song is in the list twice")
+    return ids
+
+
 class CrateIn(BaseModel):
     name: Name
+
+
+class NewCrateIn(CrateIn):
+    """A crate that is made with its songs, in this order."""
+
+    track_ids: Annotated[
+        list[Annotated[int, Field(ge=1, le=MAX_ID)]],
+        Field(min_length=1, max_length=MAX_CRATE_TRACKS),
+        AfterValidator(all_different),
+    ]
 
 
 class CrateOut(BaseModel):
@@ -186,12 +205,6 @@ class MixOut(MixSummaryOut):
 MAX_SET_TRACKS = 10
 
 
-def all_different(ids: list[int]) -> list[int]:
-    if len(set(ids)) < len(ids):
-        raise ValueError("A song can be in a set only once")
-    return ids
-
-
 class SetIn(BaseModel):
     name: Name
 
@@ -256,3 +269,48 @@ class SetOut(SetSummaryOut):
     tracks: list[SetTrackOut]
     transitions: list[TransitionOut]
     problem: str | None  # why no combination of options works
+
+
+Service = Literal["spotify", "tidal"]
+
+
+class ConnectionOut(BaseModel):
+    service: Service
+    available: bool  # its client ID is in .env
+    status: Literal["off", "on", "expired"]  # expired: the user has to log in there again
+    account: str | None  # the user's name on the service
+
+
+class LoginAddressOut(BaseModel):
+    url: str  # the service's own login page
+
+
+class FinishIn(BaseModel):
+    """What the service added to the address when it sent the browser back."""
+
+    state: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=1, max_length=5000)
+
+
+class PlaylistOut(BaseModel):
+    id: str
+    name: str
+    n_songs: int | None  # null when the service doesn't say
+    url: str | None  # the playlist on the service
+
+
+class PlaylistSongOut(BaseModel):
+    """A song on the service, and the track of ours that is probably the same."""
+
+    title: str
+    artist: str  # several are joined with commas, empty when the service names none
+    duration_s: float | None
+    url: str | None  # the song on the service, null for files the user added there
+    match: Literal["exact", "strong", "check", "none"]  # see downbeat.streaming.match
+    reason: str | None  # only for "check": what is different
+    track: TrackOut | None  # null for "none"
+
+
+class PlaylistSongsOut(BaseModel):
+    songs: list[PlaylistSongOut]
+    cut_off: bool  # the playlist has more songs than we show

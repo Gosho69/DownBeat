@@ -228,12 +228,51 @@ def test_the_number_of_crates_is_limited(api, monkeypatch):
 
 
 def test_the_number_of_tracks_in_a_crate_is_limited(api, add_track, monkeypatch):
-    monkeypatch.setattr(crates, "MAX_TRACKS", 1)
+    monkeypatch.setattr(crates, "MAX_CRATE_TRACKS", 1)
     client = api("ana")
     crate_id, track_id = make_crate(client), add_track("One")
     twice(client, "PUT", f"/crates/{crate_id}/tracks/{track_id}")
     assert client.put(f"/crates/{crate_id}/tracks/{add_track('Two')}").status_code == 409
     assert in_crates(client) == {"Warm up": [track_id]}
+
+
+def test_a_crate_can_be_made_with_its_songs(api, add_track):
+    client = api("ana")
+    # Many, because the database writes several rows within one microsecond.
+    track_ids = [add_track(f"Song {n}") for n in range(60)] + [add_track("Mine", owner="ana")]
+    track_ids = track_ids[::2] + track_ids[1::2]
+    answer = client.post("/crates", json={"name": " Summer ", "track_ids": track_ids})
+    assert answer.status_code == 201
+    crate = answer.json()
+    assert (crate["name"], [t["id"] for t in crate["tracks"]]) == ("Summer", track_ids)
+    last = add_track("Added later")
+    twice(client, "PUT", f"/crates/{crate['id']}/tracks/{last}")
+    assert in_crates(client) == {"Summer": [*track_ids, last]}
+
+
+def test_a_crate_is_not_made_with_songs_that_are_not_allowed(api, add_track):
+    ana, boss = api("ana"), api("boss", role="admin")
+    library, private = add_track("Library"), add_track("Private", owner="ana")
+    for client, track_ids, status in (
+        (boss, [library, private], 404),  # an admin can see it, but not keep it
+        (ana, [library, 2**31 - 1], 404),
+        (ana, [library, library], 422),
+        (ana, [], 422),
+        (ana, [2**31], 422),
+        (ana, list(range(1, 202)), 422),
+    ):
+        answer = client.post("/crates", json={"name": "One", "track_ids": track_ids})
+        assert answer.status_code == status, track_ids
+    assert ana.post("/crates", json={"name": " ", "track_ids": [library]}).status_code == 422
+    assert api().post("/crates", json={"name": "One", "track_ids": [library]}).status_code == 401
+    assert in_crates(ana) == in_crates(boss) == {}
+
+
+def test_crates_with_songs_count_for_the_limit(api, add_track, monkeypatch):
+    monkeypatch.setattr(crates, "MAX_CRATES", 1)
+    client, body = api("ana"), {"name": "One", "track_ids": [add_track("One")]}
+    assert [client.post("/crates", json=body).status_code for _ in range(2)] == [201, 409]
+    assert len(in_crates(client)) == 1
 
 
 def test_more_crates_do_not_need_more_queries(api, add_track):

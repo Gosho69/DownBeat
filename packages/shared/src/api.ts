@@ -512,7 +512,11 @@ export interface paths {
      */
     get: operations['list_crates_crates_get'];
     put?: never;
-    post?: never;
+    /**
+     * Make Crate
+     * @description Make a crate with its songs at once, all or nothing. For the playlist import.
+     */
+    post: operations['make_crate_crates_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -559,6 +563,127 @@ export interface paths {
     post?: never;
     /** Remove Track */
     delete: operations['remove_track_crates__crate_id__tracks__track_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Connections
+     * @description Both services, also when they are not connected.
+     */
+    get: operations['list_connections_connections_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections/callback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Callback
+     * @description The service sends the browser here after the login. `error`: the user said no.
+     */
+    get: operations['callback_connections_callback_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish
+     * @description Swap the code for tokens and store them. Connecting again replaces the old ones.
+     */
+    post: operations['finish_connections_finish_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections/{service}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start
+     * @description The address of the service's login page. It works for LOGIN_TIME_S.
+     */
+    post: operations['start_connections__service__post'];
+    /**
+     * Disconnect
+     * @description Forget the account and its tokens. Crates made from its playlists stay.
+     */
+    delete: operations['disconnect_connections__service__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections/{service}/playlists': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Playlists */
+    get: operations['list_playlists_connections__service__playlists_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/connections/{service}/playlists/{playlist_id}/songs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Songs
+     * @description The songs of a playlist, each with the track of ours that is probably the same.
+     */
+    get: operations['list_songs_connections__service__playlists__playlist_id__songs_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -660,6 +785,23 @@ export interface components {
       /** Number */
       number: number | null;
     };
+    /** ConnectionOut */
+    ConnectionOut: {
+      /**
+       * Service
+       * @enum {string}
+       */
+      service: 'spotify' | 'tidal';
+      /** Available */
+      available: boolean;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'off' | 'on' | 'expired';
+      /** Account */
+      account: string | null;
+    };
     /** CrateIn */
     CrateIn: {
       /** Name */
@@ -682,10 +824,25 @@ export interface components {
       /** Tracks */
       tracks: components['schemas']['TrackOut'][];
     };
+    /**
+     * FinishIn
+     * @description What the service added to the address when it sent the browser back.
+     */
+    FinishIn: {
+      /** State */
+      state: string;
+      /** Code */
+      code: string;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
+    };
+    /** LoginAddressOut */
+    LoginAddressOut: {
+      /** Url */
+      url: string;
     };
     /** LoginIn */
     LoginIn: {
@@ -765,6 +922,16 @@ export interface components {
       created_at: string;
     };
     /**
+     * NewCrateIn
+     * @description A crate that is made with its songs, in this order.
+     */
+    NewCrateIn: {
+      /** Name */
+      name: string;
+      /** Track Ids */
+      track_ids: number[];
+    };
+    /**
      * OptionOut
      * @description One of the five plans of a transition. GET /mixes/{id} has the rest of it.
      */
@@ -820,6 +987,46 @@ export interface components {
       tutorial: string[];
       /** Ramps */
       ramps: components['schemas']['RampOut'][];
+    };
+    /** PlaylistOut */
+    PlaylistOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** N Songs */
+      n_songs: number | null;
+      /** Url */
+      url: string | null;
+    };
+    /**
+     * PlaylistSongOut
+     * @description A song on the service, and the track of ours that is probably the same.
+     */
+    PlaylistSongOut: {
+      /** Title */
+      title: string;
+      /** Artist */
+      artist: string;
+      /** Duration S */
+      duration_s: number | null;
+      /** Url */
+      url: string | null;
+      /**
+       * Match
+       * @enum {string}
+       */
+      match: 'exact' | 'strong' | 'check' | 'none';
+      /** Reason */
+      reason: string | null;
+      track: components['schemas']['TrackOut'] | null;
+    };
+    /** PlaylistSongsOut */
+    PlaylistSongsOut: {
+      /** Songs */
+      songs: components['schemas']['PlaylistSongOut'][];
+      /** Cut Off */
+      cut_off: boolean;
     };
     /**
      * RampOut
@@ -2075,6 +2282,41 @@ export interface operations {
       };
     };
   };
+  make_crate_crates_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewCrateIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CrateOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   put_crate_crates__crate_id__put: {
     parameters: {
       query?: never;
@@ -2193,6 +2435,234 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_connections_connections_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectionOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  callback_connections_callback_get: {
+    parameters: {
+      query?: {
+        code?: string | null;
+        state?: string | null;
+        error?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  finish_connections_finish_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FinishIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectionOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  start_connections__service__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service: 'spotify' | 'tidal';
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LoginAddressOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  disconnect_connections__service__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service: 'spotify' | 'tidal';
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_playlists_connections__service__playlists_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service: 'spotify' | 'tidal';
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlaylistOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_songs_connections__service__playlists__playlist_id__songs_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service: 'spotify' | 'tidal';
+        playlist_id: string;
+      };
+      cookie?: {
+        access_token?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlaylistSongsOut'];
+        };
       };
       /** @description Validation Error */
       422: {

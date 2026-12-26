@@ -1,4 +1,4 @@
-"""Password hashing and login tokens.
+"""Password hashing, login tokens, and encryption of the tokens we get from Spotify and TIDAL.
 
 Passwords are stored as argon2 hashes. argon2 is slow and needs a lot of memory on purpose,
 so a stolen database can't be searched for passwords quickly.
@@ -7,12 +7,15 @@ A login token is a JWT: the user's id, the token type and an expiry time, signed
 JWT_SECRET. Anyone can read a JWT, but nobody can change it without the secret.
 """
 
+import base64
+import hashlib
 from datetime import UTC, datetime, timedelta
 from threading import Semaphore
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from cryptography.fernet import Fernet, InvalidToken
 
 from downbeat.core.settings import settings
 
@@ -66,3 +69,24 @@ def read_token(token: str, kind: str) -> int | None:
     except (jwt.InvalidTokenError, UnicodeEncodeError):  # the second: not even normal text
         return None
     return int(claims["sub"]) if claims["type"] == kind else None
+
+
+def fernet() -> Fernet:
+    """Encrypts with a key made from JWT_SECRET, so there is no second secret to look after.
+
+    The words in front give another key than the one that signs our own login tokens.
+    """
+    key = hashlib.sha256(b"streaming tokens:" + settings.jwt_secret.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def encrypt(text: str) -> str:
+    return fernet().encrypt(text.encode()).decode()
+
+
+def decrypt(encrypted: str) -> str | None:
+    """The text, or None if it was encrypted with another JWT_SECRET."""
+    try:
+        return fernet().decrypt(encrypted).decode()
+    except InvalidToken:
+        return None

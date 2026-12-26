@@ -21,3 +21,8 @@ export type TransitionOption = Schemas['OptionOut'];
 export type Genre = NonNullable<
   NonNullable<operations['upload_track_tracks_post']['parameters']['query']>['genre']
 >;
+export type Connection = Schemas['ConnectionOut'];
+export type Service = Connection['service'];
+export type Playlist = Schemas['PlaylistOut'];
+export type PlaylistSong = Schemas['PlaylistSongOut'];
+export type PlaylistSongs = Schemas['PlaylistSongsOut'];

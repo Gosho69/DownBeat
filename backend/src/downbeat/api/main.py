@@ -10,8 +10,9 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from downbeat import __version__
-from downbeat.api import admin, auth, crates, discover, mixes, sets, tracks
+from downbeat.api import admin, auth, connections, crates, discover, mixes, sets, tracks
 from downbeat.core.security import check_secret
+from downbeat.streaming.http import ServiceError
 
 # A request keeps its database connection between its steps, and every step needs a thread. If all
 # threads wait for a connection, the requests that have one can't go on and nothing moves. The
@@ -36,12 +37,19 @@ app.include_router(mixes.router)
 app.include_router(sets.router)
 app.include_router(discover.router)
 app.include_router(crates.router)
+app.include_router(connections.router)
 app.include_router(admin.router)
 
 
 @app.exception_handler(RedisError)
 def redis_down(request: Request, error: RedisError) -> JSONResponse:
     return JSONResponse({"detail": "The server is not ready, try again later"}, status_code=503)
+
+
+@app.exception_handler(ServiceError)
+def service_problem(request: Request, error: ServiceError) -> JSONResponse:
+    """Spotify or TIDAL didn't give us what we asked for."""
+    return JSONResponse({"detail": error.message}, status_code=error.status)
 
 
 @app.exception_handler(RequestValidationError)
