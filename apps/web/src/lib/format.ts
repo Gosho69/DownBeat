@@ -59,5 +59,5 @@ export function studioUrl(a: number | null, b: number | null): string {
 
 /** Where to go after login. Only our own pages, so a link can't send people to another site. */
 export function safeNext(next: string | null): string {
-  return next && /^\/(library|tracks|studio|sets)\b/.test(next) ? next : '/library';
+  return next && /^\/(library|tracks|studio|sets|connections)\b/.test(next) ? next : '/library';
 }

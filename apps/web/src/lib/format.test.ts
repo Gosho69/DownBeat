@@ -59,6 +59,8 @@ test('the login page only sends people to our own pages', () => {
   assert.equal(safeNext('/studio/5'), '/studio/5');
   assert.equal(safeNext('/sets'), '/sets');
   assert.equal(safeNext('/sets/7'), '/sets/7');
+  // Someone whose login ended while they were at Spotify. The code has to survive the login page.
+  assert.equal(safeNext('/connections?code=a&state=b'), '/connections?code=a&state=b');
   for (const bad of [
     null,
     '',

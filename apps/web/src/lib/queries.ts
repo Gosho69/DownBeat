@@ -7,11 +7,16 @@ import {
 } from '@tanstack/react-query';
 import type {
   Analysis,
+  Connection,
+  Crate,
   DjSet,
   DjSetSummary,
   Match,
   Mix,
   MixSummary,
+  Playlist,
+  PlaylistSongs,
+  Service,
   Track,
   User,
 } from '@downbeat/shared';
@@ -219,4 +224,65 @@ export async function makeTransitions(id: number): Promise<DjSet> {
 
 export async function exportSet(id: number): Promise<DjSet> {
   return (await api(`/sets/${id}/render`, { method: 'POST' })).json();
+}
+
+/** Both services, connected or not. */
+export const connectionsQuery = queryOptions({
+  queryKey: ['connections'],
+  queryFn: () => getJson<Connection[]>('/connections'),
+  staleTime: 0, // a login can expire at any time
+});
+
+/** Read something of a service. 409: its login has expired, so its card has to change too. */
+async function getFromService<T>(client: QueryClient, path: string): Promise<T> {
+  try {
+    return await getJson<T>(path);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      client.invalidateQueries({ queryKey: connectionsQuery.queryKey });
+    }
+    throw error;
+  }
+}
+
+/** What we read from a service only lives here, in the memory of the page. Its rules forbid more. */
+export const playlistsQuery = (service: Service) =>
+  queryOptions({
+    queryKey: ['playlists', service],
+    queryFn: ({ client }) =>
+      getFromService<Playlist[]>(client, `/connections/${service}/playlists`),
+  });
+
+/** The songs of a playlist, each with the song of the library that it matches. */
+export const playlistSongsQuery = (service: Service, id: string) =>
+  queryOptions({
+    queryKey: ['playlists', service, id],
+    queryFn: ({ client }) =>
+      getFromService<PlaylistSongs>(
+        client,
+        `/connections/${service}/playlists/${encodeURIComponent(id)}/songs`,
+      ),
+    staleTime: Infinity, // another answer would move the songs under the user's ticks
+    gcTime: 0, // compared again on the next visit, because a file may have been uploaded
+  });
+
+/** The address of the service's own login page. */
+export async function startConnection(service: Service): Promise<string> {
+  const answer = await api(`/connections/${service}`, { method: 'POST' });
+  return ((await answer.json()) as { url: string }).url;
+}
+
+export async function finishConnection(login: {
+  code: string;
+  state: string;
+}): Promise<Connection> {
+  return (await postJson('/connections/finish', login)).json();
+}
+
+export async function disconnect(service: Service): Promise<void> {
+  await api(`/connections/${service}`, { method: 'DELETE' });
+}
+
+export async function createCrate(crate: { name: string; track_ids: number[] }): Promise<Crate> {
+  return (await postJson('/crates', crate)).json();
 }
