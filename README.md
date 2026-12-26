@@ -173,6 +173,43 @@ After a transition the new song goes back to its own tempo in small steps. A cha
 to a transition deletes the exported mix, so export it again. When a song is analysed again, its old
 mixes no longer fit: they show as failed, and Make transitions makes them again.
 
+## Import playlists from TIDAL and Spotify
+
+In the web app, open Connections and connect Spotify or TIDAL. You log in on their page, so DownBeat
+never sees your password. Then open one of your playlists. DownBeat compares its songs with your
+uploads and the library:
+
+- **Found**: the same ISRC (the number that every recording has) with a length within 10 seconds, or
+  the same title, version and artist with a length within 2 seconds.
+- **Check**: probably the same song, with the reason, like "Another version: Extended Mix".
+- **Not in your library**: everything else, with a link to the song on the service.
+
+Save as crate makes a crate of the songs that were found and the ones you ticked. It copies no music:
+only songs that are already in DownBeat can be in a crate. Songs that were uploaded before this
+feature have no ISRC, so they are compared by title, artist and length.
+
+It needs `make migrate` and a client ID from each service in `.env`. Restart the API after that. Both
+services need exactly this redirect address: `http://127.0.0.1:8000/connections/callback`
+
+**Spotify** ([developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)). The owner of
+the app needs Premium.
+
+1. Create an app, add the redirect address and tick Web API.
+2. Copy the Client ID to `SPOTIFY_CLIENT_ID`. The client secret is not needed.
+3. Add everyone else who wants to connect under User Management, with the email of their Spotify
+   account. At most 5 people are allowed.
+
+**TIDAL** ([developer.tidal.com/dashboard](https://developer.tidal.com/dashboard)):
+
+1. Create an app and add the redirect address.
+2. Tick the scopes `user.read`, `playlists.read` and `collection.read`.
+3. Copy the Client ID to `TIDAL_CLIENT_ID`.
+
+The database keeps the name of the account and the login tokens, encrypted with a key made from
+`JWT_SECRET`. If you change the secret, connect again. Disconnect deletes both at once. Names of
+playlists and songs are read when you open the page. They are not stored and not used for
+recommendations or training. DownBeat shows at most 200 playlists and the first 200 songs of each.
+
 ## Train MixScorer
 
 MixScorer learns from pairs: a good mix and the same mix with one mistake. It needs the packages
