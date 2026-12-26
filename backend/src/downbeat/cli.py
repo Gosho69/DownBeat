@@ -89,6 +89,27 @@ def make_admin_command(args: argparse.Namespace) -> None:
     print(f"{email} is now an admin")
 
 
+def backup_command(args: argparse.Namespace) -> None:
+    from downbeat.db.backup import BackupError, backup
+
+    try:
+        path = backup()
+    except BackupError as e:
+        sys.exit(f"No backup was made. {e}")
+    print(f"{path} ({path.stat().st_size / 1000:,.0f} kB)")
+
+
+def restore_command(args: argparse.Namespace) -> None:
+    from downbeat.db.backup import BackupError, count_rows, newest_backup, restore
+
+    try:
+        path = args.file or newest_backup()
+        restore(path)
+    except BackupError as e:
+        sys.exit(f"Nothing was restored. {e}")
+    print(f"Restored {path.name}: " + ", ".join(f"{n} {t}" for t, n in count_rows().items()))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="downbeat")
     parser.add_argument("--version", action="version", version=__version__)
@@ -113,6 +134,13 @@ def main() -> None:
     p = commands.add_parser("make-admin", help="give an account the admin role")
     p.add_argument("email")
     p.set_defaults(run=make_admin_command)
+
+    p = commands.add_parser("backup", help="save the rows of the database to data/backups")
+    p.set_defaults(run=backup_command)
+
+    p = commands.add_parser("restore", help="load a backup into a database with empty tables")
+    p.add_argument("file", type=Path, nargs="?", help="default: the newest one in data/backups")
+    p.set_defaults(run=restore_command)
 
     args = parser.parse_args()
     if args.command is None:
