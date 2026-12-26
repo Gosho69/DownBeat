@@ -11,6 +11,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from downbeat.analysis import Analysis, AudioError, analyse, load, save
+from downbeat.analysis.audio import read_tags
 from downbeat.analysis.preview import make_preview
 from downbeat.core.files import analysis_path, data_path, mix_folder, preview_path, set_path
 from downbeat.db.models import DjSet, Mix, SetTrack, Track
@@ -37,10 +38,12 @@ def analyse_track(track_id: int) -> None:
         if track is None or track.status == "ready":  # deleted, or this job was queued twice
             return
         path, title, genre = data_path(track.audio_path), track.title, track.genre
+        needs_artist = track.source == "upload" and track.artist is None
         track.status = "analysing"
         db.commit()
     # No database connection is held from here on, because the analysis takes a while.
     try:
+        from_tags = tag_columns(path, needs_artist)
         result = analyse(path, genre_group=genre)
         make_preview(result, preview_path(track_id))
         # Last, so the old analysis stays if something fails: the old mixes belong to it.
@@ -51,7 +54,7 @@ def analyse_track(track_id: int) -> None:
         update_track(track_id, status="failed", error="The analysis failed.")
         raise  # so that RQ logs the error
     else:
-        ready = {"status": "ready", "error": None} | columns(result)
+        ready = {"status": "ready", "error": None} | from_tags | columns(result)
 
         def write(db: Session) -> None:
             db.execute(update(Track).where(Track.id == track_id).values(**ready))
@@ -154,6 +157,19 @@ def with_titles(error: Exception, titles: dict[Path, str]) -> str:
         for path, title in titles.items():
             message = message.replace(name_of(path), title)
     return message
+
+
+def tag_columns(path: Path, needs_artist: bool) -> dict:
+    """What the tags of the file add to the track. The playlist import compares these columns."""
+    tags = read_tags(path)
+    found = {"isrc": tags.isrc}
+    # This also replaces a title that was given without an artist. The web app never sends one.
+    if needs_artist and tags.artist:
+        found["artist"] = tags.artist
+        # Only together: a file name like "Artist - Title" says more than a title alone.
+        if tags.title:
+            found["title"] = tags.title
+    return found
 
 
 def columns(result: Analysis) -> dict:

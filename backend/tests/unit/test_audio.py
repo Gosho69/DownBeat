@@ -5,7 +5,16 @@ import pytest
 import soundfile as sf
 
 from downbeat.analysis import audio as audio_module
-from downbeat.analysis.audio import SR, AudioError, decode
+from downbeat.analysis.audio import (
+    SR,
+    AudioError,
+    Tags,
+    clean_isrc,
+    clean_tag,
+    decode,
+    fix_cyrillic,
+    read_tags,
+)
 
 
 def write_sine(path, seconds=5.0, sr=22050):
@@ -132,3 +141,83 @@ def test_rejects_samples_that_are_not_numbers(tmp_path, bad):
     sf.write(path, samples, SR, subtype="FLOAT")
     with pytest.raises(AudioError, match="damaged"):
         decode(path)
+
+
+def tagged(path, **tags):
+    options = [part for name, value in tags.items() for part in ("-metadata", f"{name}={value}")]
+    sine = ["-f", "lavfi", "-i", "sine=duration=0.2"]
+    subprocess.run(["ffmpeg", "-v", "error", *sine, *options, path], check=True)
+    return path
+
+
+@pytest.mark.parametrize("ending, isrc", [("mp3", "TSRC"), ("flac", "ISRC"), ("ogg", "ISRC")])
+def test_reads_the_tags(tmp_path, ending, isrc):
+    path = tagged(
+        tmp_path / f"a.{ending}", title="Искам те", artist="Графа", **{isrc: "us-rc1-76-07839"}
+    )
+    assert read_tags(path) == Tags("Искам те", "Графа", "USRC17607839")
+
+
+def test_tags_that_cannot_be_used_are_left_out(tmp_path):
+    path = tagged(tmp_path / "a.mp3", title=" \n ", artist="Unknown Artist", TSRC="not a number")
+    assert read_tags(path) == Tags()
+    path = tagged(tmp_path / "b.flac", title="x" * 5000, artist="Two\nlines")
+    assert read_tags(path) == Tags("x" * 200, "Two lines")
+    assert clean_tag("a\0b") == "a b"
+    assert clean_tag("\ufffd\ufffd") is clean_tag("\u200b") is clean_tag(None) is None
+
+
+def test_the_title_of_the_cover_is_not_the_title_of_the_song(tmp_path):
+    song, path = tagged(tmp_path / "a.mp3", artist="A"), tmp_path / "b.mp3"
+    picture = ["-f", "lavfi", "-i", "color=size=16x16:duration=0.1:rate=10"]
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", song, *picture, "-map", "0:a", "-map", "1:v",
+         "-c:a", "copy", "-c:v", "png", "-frames:v", "1", "-disposition:v", "attached_pic",
+         "-metadata:s:v", "title=Front cover", path], check=True,
+    )  # fmt: skip
+    probe = ["ffprobe", "-v", "error", "-show_entries", "stream_tags", path]
+    assert b"Front cover" in subprocess.run(probe, capture_output=True, check=True).stdout
+    assert read_tags(path) == Tags(None, "A")
+
+
+@pytest.mark.parametrize(
+    "text, fixed",
+    [("Ãðàôà", "Графа"), ("Èñêàì òå", "Искам те"), ("Ãðàôà ft. B", "Графа ft. B"),
+     ("Beyoncé", "Beyoncé"), ("Mötley Crüe", "Mötley Crüe"), ("Été", "Été"), ("÷", "÷"),
+     ("Графа", "Графа"), ("ÃðàôàЖ", "ÃðàôàЖ"), ("Ãðàôà\x98", "Ãðàôà\x98"), ("", "")],
+)  # fmt: skip
+def test_old_cyrillic_tags(text, fixed):
+    assert fix_cyrillic(text) == fixed
+
+
+def test_old_cyrillic_tags_in_a_file(tmp_path):
+    path = tagged(tmp_path / "a.mp3", title="Èñêàì òå", artist="Ãðàôà")
+    assert read_tags(path) == Tags("Искам те", "Графа")
+
+
+def test_broken_files_have_no_tags(tmp_path, monkeypatch):
+    path = tmp_path / "notes.mp3"
+    path.write_text("not audio")
+    assert read_tags(path) == read_tags(tmp_path / "nothing.mp3") == Tags()
+    write_sine(tmp_path / "someone_else.wav")
+    path.write_text("ffconcat version 1.0\nfile someone_else.wav\nduration 5\n")
+    assert read_tags(path) == Tags()
+
+    def fails(error):
+        def run(*args, **kwargs):
+            raise error
+
+        monkeypatch.setattr(audio_module.subprocess, "run", run)
+        return read_tags(path)
+
+    assert fails(subprocess.TimeoutExpired("ffprobe", 1)) == Tags()
+    assert fails(FileNotFoundError()) == Tags()  # ffprobe is not installed
+
+
+@pytest.mark.parametrize(
+    "text, isrc",
+    [("USRC17607839", "USRC17607839"), ("us-rc1-76-07839 ", "USRC17607839"), ("", None),
+     (None, None), ("USRC1760783", None), ("1SRC17607839", None), ("USRC1760783٩", None)],
+)  # fmt: skip
+def test_isrc(text, isrc):
+    assert clean_isrc(text) == isrc

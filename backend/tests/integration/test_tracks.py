@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from downbeat.analysis import AudioError
+from downbeat.analysis.audio import Tags
 from downbeat.api import tracks
 from downbeat.db.models import Track, User
 from downbeat.worker import jobs
@@ -72,6 +73,30 @@ def test_upload_gets_a_preview_and_keeps_its_genre(api, run_jobs):
     assert client.get(f"/tracks/{track_id}").json()["genre"] == "latin"
     assert client.get(f"/tracks/{track_id}/analysis").json()["genre_group"] == "latin"
     assert upload(client, genre="polka").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "tags, given, expected",
+    [
+        (Tags("One", "Ana", "USRC17607839"), {}, ("One", "Ana", "USRC17607839")),
+        # What the user typed stays.
+        (Tags("One", "Ana", "USRC17607839"), {"artist": "Me"}, ("Me - Two", "Me", "USRC17607839")),
+        # The file name can still name the artist, so a title alone doesn't replace it.
+        (Tags(title="One"), {}, ("Me - Two", None, None)),
+        (Tags(artist="Ana"), {}, ("Me - Two", "Ana", None)),
+        (Tags(), {}, ("Me - Two", None, None)),
+    ],
+)
+def test_the_tags_of_the_file_fill_in_what_is_missing(
+    api, sessions, run_jobs, monkeypatch, tags, given, expected
+):
+    monkeypatch.setattr(jobs, "read_tags", lambda path: tags)
+    track_id = upload(api("ana"), "Me - Two.mp3", **given).json()["id"]
+    run_jobs()
+    with sessions() as session:
+        track = session.get(Track, track_id)
+        assert (track.title, track.artist, track.isrc) == expected
+        assert track.status == "ready"
 
 
 def test_bad_uploads_are_refused_and_not_kept(api, data_dir, monkeypatch):

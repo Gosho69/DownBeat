@@ -1,10 +1,12 @@
-"""Decode any audio file to 44.1 kHz stereo with ffmpeg, and write MP3s.
+"""Decode any audio file to 44.1 kHz stereo with ffmpeg, read its tags, and write MP3s.
 
 Everything goes through this one decoder. Different MP3 decoders start the audio a few
 milliseconds apart, so using one decoder everywhere keeps beat times consistent between
 analysis, rendering and training.
 """
 
+import json
+import re
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -18,6 +20,10 @@ MAX_BYTES = 50 * 1024 * 1024
 TIMEOUT_S = 120
 # Real audio containers only. Playlist formats (m3u8, ffconcat) can point to other files.
 FORMATS = "aac,aiff,flac,matroska,mov,mp3,ogg,w64,wav"
+
+
+MAX_TAG_LENGTH = 200  # like the columns in the database
+NO_ARTIST = {"unknown artist", "various artists"}  # what CD rippers write when they don't know
 
 
 class AudioError(ValueError):
@@ -36,6 +42,65 @@ class Audio:
     @property
     def duration(self) -> float:
         return len(self.samples) / self.sr
+
+
+@dataclass
+class Tags:
+    """What the file says about itself. None if it says nothing that we can use."""
+
+    title: str | None = None
+    artist: str | None = None
+    isrc: str | None = None  # the number of the recording, the same in every shop
+
+
+def read_tags(path: Path | str) -> Tags:
+    """Never fails: a song with broken tags is still a good song."""
+    try:
+        # The same limits as in decode().
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS,
+             "-select_streams", "a",  # not the cover, a picture can have a title too
+             "-show_entries", "format_tags:stream_tags", "-of", "json", str(Path(path).resolve())],
+            capture_output=True, timeout=TIMEOUT_S, start_new_session=True,
+        )  # fmt: skip
+        found = json.loads(result.stdout.decode(errors="replace"))
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return Tags()
+    # Most formats have the tags on the file, Ogg on the audio stream. ISRC is TSRC in an MP3.
+    tags = {}
+    for part in [found.get("format", {}), *found.get("streams", [])]:
+        for name, value in part.get("tags", {}).items():
+            tags.setdefault(name.lower(), value)
+    artist = clean_tag(tags.get("artist"))
+    if artist and artist.lower() in NO_ARTIST:
+        artist = None
+    isrc = clean_isrc(tags.get("isrc")) or clean_isrc(tags.get("tsrc"))
+    return Tags(clean_tag(tags.get("title")), artist, isrc)
+
+
+def clean_tag(text: str | None) -> str | None:
+    """One line that fits in the database, or None if there is nothing to see."""
+    text = fix_cyrillic(text or "")
+    text = "".join(c if c.isprintable() else " " for c in text)  # NUL, line breaks, ...
+    text = " ".join(text.split())[:MAX_TAG_LENGTH].strip()
+    return None if "\ufffd" in text else text or None  # \ufffd: letters that can't be read
+
+
+def fix_cyrillic(text: str) -> str:
+    """Old Bulgarian files have Cyrillic tags (cp1251) that are marked as Western (latin-1), so
+    "Графа" is read as "Ãðàôà". No Western word has three letters with accents in a row."""
+    if not re.search("[À-ÿ]{3}", text):
+        return text
+    try:
+        return text.encode("latin-1").decode("cp1251")
+    except UnicodeError:  # other letters too, so it was something else
+        return text
+
+
+def clean_isrc(text: str | None) -> str | None:
+    """USRC17607839 for "us-rc1-76-07839", or None if it is not an ISRC."""
+    isrc = re.sub(r"[\s-]", "", text or "").upper()
+    return isrc if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3}[0-9]{7}", isrc) else None
 
 
 def decode(path: Path | str) -> Audio:

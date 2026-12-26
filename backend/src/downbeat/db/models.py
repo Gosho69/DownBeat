@@ -51,6 +51,7 @@ class Track(Base):
     source: Mapped[str] = mapped_column(String(20))
     license: Mapped[str | None] = mapped_column(Text)
     audio_path: Mapped[str] = mapped_column(Text)  # relative to data/
+    isrc: Mapped[str | None] = mapped_column(String(12))  # number of the recording, from the tags
     status: Mapped[str] = mapped_column(String(20), server_default="queued")
     error: Mapped[str | None] = mapped_column(Text)  # why the analysis failed
 
@@ -201,3 +202,23 @@ class TrackEmbedding(Base):
         ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+
+
+class Connection(Base):
+    """A user's login at Spotify or TIDAL. Playlists and songs from there are never stored."""
+
+    __tablename__ = "connections"
+    __table_args__ = (
+        CheckConstraint("service IN ('spotify', 'tidal')", name="connections_service_check"),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    service: Mapped[str] = mapped_column(String(20), primary_key=True)
+    account: Mapped[str] = mapped_column(String(200))  # the user's name there
+    # Encrypted, see downbeat.core.security. Empty when the user has to log in there again.
+    tokens: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
